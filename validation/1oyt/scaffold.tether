@@ -1,0 +1,5 @@
+# auto-picked rigid triad (depth<=1, area=21.06 A^2), Vina indices
+# columns: atom_index  x  y  z  tolerance  (Vina internal index; k is global via --tether_k)
+3  18.867  -14.543  22.173  0.5
+10  15.891  -12.193  16.736  0.5
+24  12.524  -11.044  22.837  0.5

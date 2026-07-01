@@ -1,0 +1,67 @@
+REMARK  Name = /tmp/claude-1000/-home-melih-AutoDock-Vina/15a9285c-9343-457f-9063-e58b4054ecbe/scratchpad/batch1/1sj0/ligand_raw.pdb
+REMARK  8 active torsions:
+REMARK  status: ('A' for Active; 'I' for Inactive)
+REMARK    1  A    between atoms: C1_1  and  C12_12
+REMARK    2  A    between atoms: C2_2  and  C19_19
+REMARK    3  A    between atoms: C7_7  and  O8_8
+REMARK    4  A    between atoms: C15_15  and  O16_16
+REMARK    5  A    between atoms: C22_22  and  O25_25
+REMARK    6  A    between atoms: O25_25  and  C26_26
+REMARK    7  A    between atoms: C26_26  and  C27_27
+REMARK    8  A    between atoms: C27_27  and  N28_28
+REMARK                            x       y       z     vdW  Elec       q    Type
+REMARK                         _______ _______ _______ _____ _____    ______ ____
+ROOT
+ATOM      1  C1  E4D A 600      31.172  -0.238  28.707  0.00  0.00    +0.000 C 
+ATOM      2  C2  E4D A 600      31.276  -1.669  28.177  0.00  0.00    +0.000 C 
+ATOM      3  O3  E4D A 600      30.050  -2.369  28.431  0.00  0.00    +0.000 OA
+ATOM      4  C4  E4D A 600      28.861  -1.948  27.967  0.00  0.00    +0.000 A 
+ATOM      5  C5  E4D A 600      27.932  -2.901  27.580  0.00  0.00    +0.000 A 
+ATOM      6  C6  E4D A 600      26.724  -2.535  27.003  0.00  0.00    +0.000 A 
+ATOM      7  C7  E4D A 600      26.346  -1.183  27.031  0.00  0.00    +0.000 A 
+ATOM      8  C9  E4D A 600      27.284  -0.215  27.426  0.00  0.00    +0.000 A 
+ATOM      9  C10 E4D A 600      28.555  -0.563  27.854  0.00  0.00    +0.000 A 
+ATOM     10  S11 E4D A 600      29.608   0.457  28.191  0.00  0.00    +0.000 S 
+ENDROOT
+BRANCH   1  11
+ATOM     11  C12 E4D A 600      32.470   0.480  28.420  0.00  0.00    +0.000 A 
+ATOM     12  C13 E4D A 600      32.680   1.380  27.373  0.00  0.00    +0.000 A 
+ATOM     13  C14 E4D A 600      33.932   1.987  27.205  0.00  0.00    +0.000 A 
+ATOM     14  C15 E4D A 600      34.976   1.698  28.099  0.00  0.00    +0.000 A 
+ATOM     15  C17 E4D A 600      34.783   0.784  29.143  0.00  0.00    +0.000 A 
+ATOM     16  C18 E4D A 600      33.519   0.203  29.311  0.00  0.00    +0.000 A 
+BRANCH  14  17
+ATOM     17  O16 E4D A 600      36.191   2.251  27.923  0.00  0.00    +0.000 OA
+ATOM     18  H   E4D A 600      36.331   2.863  27.228  0.00  0.00    +0.000 HD
+ENDBRANCH  14  17
+ENDBRANCH   1  11
+BRANCH   2  19
+ATOM     19  C19 E4D A 600      31.630  -1.840  26.702  0.00  0.00    +0.000 A 
+ATOM     20  C20 E4D A 600      32.648  -2.767  26.448  0.00  0.00    +0.000 A 
+ATOM     21  C21 E4D A 600      33.073  -3.050  25.148  0.00  0.00    +0.000 A 
+ATOM     22  C22 E4D A 600      32.496  -2.352  24.060  0.00  0.00    +0.000 A 
+ATOM     23  C23 E4D A 600      31.455  -1.471  24.295  0.00  0.00    +0.000 A 
+ATOM     24  C24 E4D A 600      31.047  -1.171  25.623  0.00  0.00    +0.000 A 
+BRANCH  22  25
+ATOM     25  O25 E4D A 600      32.911  -2.572  22.785  0.00  0.00    +0.000 OA
+BRANCH  25  26
+ATOM     26  C26 E4D A 600      34.002  -3.400  22.346  0.00  0.00    +0.000 C 
+BRANCH  26  27
+ATOM     27  C27 E4D A 600      33.655  -4.384  21.206  0.00  0.00    +0.000 C 
+BRANCH  27  28
+ATOM     28  N28 E4D A 600      32.800  -4.012  20.054  0.00  0.00    +0.000 NA
+ATOM     29  C29 E4D A 600      31.597  -3.241  20.319  0.00  0.00    +0.000 C 
+ATOM     30  C30 E4D A 600      30.557  -3.264  19.177  0.00  0.00    +0.000 C 
+ATOM     31  C31 E4D A 600      31.187  -2.912  17.813  0.00  0.00    +0.000 C 
+ATOM     32  C32 E4D A 600      32.413  -3.842  17.617  0.00  0.00    +0.000 C 
+ATOM     33  C33 E4D A 600      33.434  -3.674  18.776  0.00  0.00    +0.000 C 
+ENDBRANCH  27  28
+ENDBRANCH  26  27
+ENDBRANCH  25  26
+ENDBRANCH  22  25
+ENDBRANCH   2  19
+BRANCH   7  34
+ATOM     34  O8  E4D A 600      25.128  -0.857  26.584  0.00  0.00    +0.000 OA
+ATOM     35  H   E4D A 600      24.527  -1.529  26.329  0.00  0.00    +0.000 HD
+ENDBRANCH   7  34
+TORSDOF 8

@@ -1,0 +1,53 @@
+REMARK  Name = /tmp/claude-1000/-home-melih-AutoDock-Vina/15a9285c-9343-457f-9063-e58b4054ecbe/scratchpad/batch1/1oyt/ligand_raw.pdb
+REMARK  4 active torsions:
+REMARK  status: ('A' for Active; 'I' for Inactive)
+REMARK    1  A    between atoms: N19_3  and  C23_4
+REMARK    2  A    between atoms: C23_4  and  C24_5
+REMARK    3  A    between atoms: C10_20  and  C7_21
+REMARK    4  A    between atoms: C4_24  and  C3_27
+REMARK                            x       y       z     vdW  Elec       q    Type
+REMARK                         _______ _______ _______ _____ _____    ______ ____
+ROOT
+ATOM      1  O21 FSN H 501      16.695 -12.816  22.729  0.00  0.00    +0.000 OA
+ATOM      2  C20 FSN H 501      17.409 -12.545  21.780  0.00  0.00    +0.000 C 
+ATOM      3  N19 FSN H 501      18.531 -13.329  21.430  0.00  0.00    +0.000 N 
+ATOM      4  C17 FSN H 501      19.064 -12.906  20.178  0.00  0.00    +0.000 C 
+ATOM      5  O18 FSN H 501      20.042 -13.392  19.632  0.00  0.00    +0.000 OA
+ATOM      6  C16 FSN H 501      18.245 -11.812  19.663  0.00  0.00    +0.000 C 
+ATOM      7  C15 FSN H 501      17.217 -12.198  18.600  0.00  0.00    +0.000 C 
+ATOM      8  N11 FSN H 501      15.799 -12.440  19.140  0.00  0.00    +0.000 NA
+ATOM      9  C12 FSN H 501      14.969 -11.997  17.983  0.00  0.00    +0.000 C 
+ATOM     10  C13 FSN H 501      15.891 -12.193  16.736  0.00  0.00    +0.000 C 
+ATOM     11  C14 FSN H 501      17.251 -11.672  17.223  0.00  0.00    +0.000 C 
+ATOM     12  C10 FSN H 501      15.863 -11.337  20.194  0.00  0.00    +0.000 C 
+ATOM     13  C22 FSN H 501      17.247 -11.443  20.807  0.00  0.00    +0.000 C 
+ENDROOT
+BRANCH  12  14
+ATOM     14  C7  FSN H 501      14.670 -11.204  21.092  0.00  0.00    +0.000 A 
+ATOM     15  C8  FSN H 501      13.928 -12.350  21.361  0.00  0.00    +0.000 A 
+ATOM     16  C9  FSN H 501      12.851 -12.291  22.235  0.00  0.00    +0.000 A 
+ATOM     17  C4  FSN H 501      12.524 -11.044  22.837  0.00  0.00    +0.000 A 
+ATOM     18  C5  FSN H 501      13.270  -9.890  22.573  0.00  0.00    +0.000 A 
+ATOM     19  C6  FSN H 501      14.356  -9.961  21.695  0.00  0.00    +0.000 A 
+BRANCH  17  20
+ATOM     20  C3  FSN H 501      11.383 -11.001  23.737  0.00  0.00    +0.000 C 
+ATOM     21  N1  FSN H 501      10.552 -12.064  23.887  0.00  0.00    +0.000 NA
+ATOM     22  N2  FSN H 501      11.079  -9.910  24.485  0.00  0.00    +0.000 N 
+ATOM     23  H   FSN H 501      10.712 -12.890  23.376  0.00  0.00    +0.000 HD
+ATOM     24  H   FSN H 501      11.639  -9.102  24.427  0.00  0.00    +0.000 HD
+ATOM     25  H   FSN H 501      10.299  -9.927  25.085  0.00  0.00    +0.000 HD
+ENDBRANCH  17  20
+ENDBRANCH  12  14
+BRANCH   3  26
+ATOM     26  C23 FSN H 501      18.867 -14.543  22.173  0.00  0.00    +0.000 C 
+BRANCH  26  27
+ATOM     27  C24 FSN H 501      19.788 -14.211  23.315  0.00  0.00    +0.000 A 
+ATOM     28  C32 FSN H 501      19.251 -14.080  24.610  0.00  0.00    +0.000 A 
+ATOM     29  C31 FSN H 501      20.106 -13.806  25.677  0.00  0.00    +0.000 A 
+ATOM     30  C30 FSN H 501      21.475 -13.667  25.413  0.00  0.00    +0.000 A 
+ATOM     31  F29 FSN H 501      22.247 -13.424  26.487  0.00  0.00    +0.000 F 
+ATOM     32  C26 FSN H 501      22.058 -13.774  24.142  0.00  0.00    +0.000 A 
+ATOM     33  C25 FSN H 501      21.174 -14.052  23.069  0.00  0.00    +0.000 A 
+ENDBRANCH  26  27
+ENDBRANCH   3  26
+TORSDOF 4

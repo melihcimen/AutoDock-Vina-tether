@@ -1,0 +1,61 @@
+REMARK  Name = /tmp/claude-1000/-home-melih-AutoDock-Vina/15a9285c-9343-457f-9063-e58b4054ecbe/scratchpad/batch1/1unl/ligand_raw.pdb
+REMARK  10 active torsions:
+REMARK  status: ('A' for Active; 'I' for Inactive)
+REMARK    1  A    between atoms: OAP_1  and  CAQ_2
+REMARK    2  A    between atoms: CAQ_2  and  CAR_3
+REMARK    3  A    between atoms: CAR_3  and  CAK_4
+REMARK    4  A    between atoms: CAR_3  and  NAS_6
+REMARK    5  A    between atoms: CAK_4  and  CAI_5
+REMARK    6  A    between atoms: NAW_10  and  CAZ_11
+REMARK    7  A    between atoms: CAZ_11  and  CAY_12
+REMARK    8  A    between atoms: CAZ_11  and  CBA_13
+REMARK    9  A    between atoms: NAJ_19  and  CAD_20
+REMARK   10  A    between atoms: CAD_20  and  CAE_21
+REMARK                            x       y       z     vdW  Elec       q    Type
+REMARK                         _______ _______ _______ _____ _____    ______ ____
+ROOT
+ATOM      1  NAS RRC A1293      59.365  28.720  29.317  0.00  0.00    +0.000 N 
+ATOM      2  CAT RRC A1293      59.154  28.424  28.009  0.00  0.00    +0.000 C 
+ATOM      3  NAU RRC A1293      58.754  27.170  27.687  0.00  0.00    +0.000 NA
+ATOM      4  CAV RRC A1293      58.538  26.849  26.400  0.00  0.00    +0.000 A 
+ATOM      5  NAW RRC A1293      58.130  25.697  25.920  0.00  0.00    +0.000 N 
+ATOM      6  CAX RRC A1293      58.035  25.832  24.567  0.00  0.00    +0.000 A 
+ATOM      7  CAN RRC A1293      58.726  27.715  25.383  0.00  0.00    +0.000 A 
+ATOM      8  NAO RRC A1293      58.450  27.088  24.165  0.00  0.00    +0.000 NA
+ATOM      9  NAL RRC A1293      59.342  29.306  27.010  0.00  0.00    +0.000 NA
+ATOM     10  CAM RRC A1293      59.136  28.993  25.724  0.00  0.00    +0.000 C 
+ATOM     11  NAJ RRC A1293      59.282  29.886  24.736  0.00  0.00    +0.000 N 
+ATOM     12  H   RRC A1293      59.224  27.991  29.964  0.00  0.00    +0.000 HD
+ATOM     13  H   RRC A1293      59.331  29.566  23.806  0.00  0.00    +0.000 HD
+ENDROOT
+BRANCH   5  14
+ATOM     14  CAZ RRC A1293      57.891  24.628  26.903  0.00  0.00    +0.000 C 
+ATOM     15  CAY RRC A1293      56.390  24.341  26.894  0.00  0.00    +0.000 C 
+ATOM     16  CBA RRC A1293      58.876  23.510  26.687  0.00  0.00    +0.000 C 
+ENDBRANCH   5  14
+BRANCH   1  17
+ATOM     17  CAR RRC A1293      59.779  30.006  29.860  0.00  0.00    +0.000 C 
+BRANCH  17  18
+ATOM     18  CAK RRC A1293      60.936  29.911  30.856  0.00  0.00    +0.000 C 
+ATOM     19  CAI RRC A1293      61.540  28.530  31.002  0.00  0.00    +0.000 C 
+ENDBRANCH  17  18
+BRANCH  17  20
+ATOM     20  CAQ RRC A1293      58.543  30.470  30.637  0.00  0.00    +0.000 C 
+BRANCH  20  21
+ATOM     21  OAP RRC A1293      57.526  30.712  29.696  0.00  0.00    +0.000 OA
+ATOM     22  H   RRC A1293      56.725  31.009  30.155  0.00  0.00    +0.000 HD
+ENDBRANCH  20  21
+ENDBRANCH  17  20
+ENDBRANCH   1  17
+BRANCH  11  23
+ATOM     23  CAD RRC A1293      59.371  31.321  24.996  0.00  0.00    +0.000 C 
+BRANCH  23  24
+ATOM     24  CAE RRC A1293      60.784  31.842  25.117  0.00  0.00    +0.000 A 
+ATOM     25  CAG RRC A1293      61.116  32.727  26.149  0.00  0.00    +0.000 A 
+ATOM     26  CAH RRC A1293      62.423  33.218  26.256  0.00  0.00    +0.000 A 
+ATOM     27  CAF RRC A1293      63.389  32.854  25.314  0.00  0.00    +0.000 A 
+ATOM     28  CAC RRC A1293      63.052  31.990  24.270  0.00  0.00    +0.000 A 
+ATOM     29  CAB RRC A1293      61.752  31.484  24.173  0.00  0.00    +0.000 A 
+ENDBRANCH  23  24
+ENDBRANCH  11  23
+TORSDOF 7
