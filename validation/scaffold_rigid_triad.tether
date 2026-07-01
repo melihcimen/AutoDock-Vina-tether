@@ -1,0 +1,7 @@
+# 1iep imatinib RECOMMENDED scaffold tether: rigid, non-collinear triad.
+# Atoms 2 (amide O), 8 (phenyl-A), 27 (phenyl-B) — all <=2 rotatable bonds apart.
+# Rescues all failure seeds to ~0.7 A with no flips. Use with --tether_k 10.
+# columns: atom_index  x  y  z  tolerance    (k is global, via --tether_k)
+2    14.789  52.612  15.983  0.5
+8    17.915  53.471  11.648  0.5
+27   16.751  49.689  16.748  0.5

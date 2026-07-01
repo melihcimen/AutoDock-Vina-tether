@@ -2,8 +2,11 @@
 
 ## What it does
 
-Tethered docking lets you restrain a single ligand atom toward a fixed reference
-coordinate during the search. A **flat-bottom quadratic penalty** is applied: as
+Tethered docking lets you restrain one or more ligand atoms toward fixed reference
+coordinates during the search (tether a single atom with the `--tether_atom` flags,
+or several at once with `--tether_file` — see
+[Multi-atom scaffold tethering](#multi-atom-scaffold-tethering---tether_file)).
+A **flat-bottom quadratic penalty** is applied per restraint: as
 long as the tethered atom stays within a tolerance radius of the reference, no
 penalty is applied and docking proceeds normally. Once the atom drifts beyond the
 tolerance, a penalty of `k * (d - tol)^2` (where `d` is the distance from the atom
@@ -22,8 +25,92 @@ pharmacophore constraint — without otherwise changing the scoring function.
 | `--tether_z` | — | Reference Z coordinate (Angstrom). Required when `--tether_atom` is set. |
 | `--tether_k` | `5.0` | Force constant (kcal/mol/Angstrom^2). Larger values pull harder. |
 | `--tether_tol` | `2.0` | Tolerance radius (Angstrom). No penalty is applied within this distance of the reference. |
+| `--tether_file` | — | File specifying multiple tethers (see below). Uses `--tether_k` as the global force constant. Can be combined with the single-atom flags. |
 
 These options appear under **Tethering (optional)** in `vina --help_advanced`.
+
+## Multi-atom scaffold tethering (`--tether_file`)
+
+Tethering a **single** atom fixes only *position* — the molecule can still pivot
+around that one anchor and end up flipped. Tethering **three or more non-collinear
+atoms** fixes both *position and orientation* (three non-collinear points determine
+a rigid body), which is the functional equivalent of rDock's tethered-scaffold
+docking. This is the recommended way to restrain a known scaffold to a reference
+pose.
+
+### File format
+
+One restraint per line, whitespace-separated: `atom  x  y  z  tolerance`.
+Blank lines and lines starting with `#` are ignored. The force constant `k` is
+**global**, taken from `--tether_k` (tolerance is per-line).
+
+```
+# columns: atom_index  x  y  z  tolerance
+2    14.789  52.612  15.983  0.5
+8    17.915  53.471  11.648  0.5
+27   16.751  49.689  16.748  0.5
+```
+
+Each restraint is bounds-checked and prints its own `Tether added:` confirmation
+line, so you can verify every resolved atom.
+
+### Worked 3-atom scaffold example (1iep)
+
+```bash
+vina \
+  --receptor example/basic_docking/solution/1iep_receptor.pdbqt \
+  --ligand   example/basic_docking/solution/1iep_ligand.pdbqt \
+  --center_x 15.190 --center_y 53.903 --center_z 16.917 \
+  --size_x 20 --size_y 20 --size_z 20 \
+  --seed 1 --exhaustiveness 8 \
+  --tether_file scaffold.tether --tether_k 10 \
+  --out 1iep_scaffold_out.pdbqt
+```
+
+### Choosing scaffold atoms — the rigid, non-collinear triad rule
+
+Pick 3+ atoms that are **both**:
+
+1. **Non-collinear** — spread into a triangle, not a straight line, so they actually
+   constrain orientation. (Collinear atoms leave rotation about their common axis
+   free.)
+2. **Rigid relative to each other** — with *few or no rotatable bonds between them*.
+   This is the subtle one, and it matters more than maximizing the triangle.
+
+**Cautionary tale (why rule 2 matters):** on 1iep we first tried the triad
+`(0, 20, 30)` because it spanned the whole molecule and gave the largest triangle.
+It *eliminated the flip* (good) but produced a strained ~3.3 Angstrom compromise
+instead of a clean redock — because atom 20 sits **four rotatable bonds** from the
+root. Its position depends on getting all four intervening torsions right, and it
+got trapped in a wrong ring rotamer ~6.7 Angstrom from its reference. More search
+and higher `k` did not fix it — it is a torsional trap. Switching to the rigid-core
+triad `(2, 8, 27)` — the amide plus one carbon on each of the two phenyl rings
+*adjacent* to the root (at most two rotatable bonds apart) — rescued **every** test
+seed deterministically to ~0.7 Angstrom with all anchors satisfied. An atom that
+*looks* rigid (an aromatic ring carbon) can still be torsionally distal; judge
+rigidity by bond-path distance to the other anchors, not by local aromaticity.
+
+### Reliability vs. single-atom
+
+On an engineered failure set (exhaustiveness 1, where stock Vina flips ~70% of
+seeds to ~12 Angstrom), single-atom tethering was high-variance — ~0.3 Angstrom
+when it worked but full 12 Angstrom failures on some seeds. The rigid 3-atom
+scaffold gave ~0.7 Angstrom on **every** seed with **no** flips. Multi-atom
+tethering trades a little best-case precision for the elimination of catastrophic
+failures — the better trade for a reliable protocol.
+
+### Parameter guidance (from the 1iep sweeps)
+
+- **Tolerance `tol` ≈ 0.5 Angstrom is a good default for scaffold work.** The
+  global default of `2.0` is deliberately loose (it can leave the penalty inactive
+  in a flipped geometry); tighten it to ~0.5 for scaffolds.
+- **Do not over-tune.** With the rigid triad, the result was essentially *insensitive*
+  to further tightening `tol` (0.5 -> 0.2 -> 0.1 all gave ~0.7-0.8 Angstrom) and to
+  raising `k` (k=10 -> 100 slightly *worsened* RMSD and degraded affinity as strain
+  was added), and did not change with exhaustiveness. The ~0.7 Angstrom residual is a
+  stable equilibrium between the anchors and the pocket, not a knob to grind down.
+- **Moderate `k` (~10) is the sweet spot.** Cranking `k` higher fights the pocket's
+  own energy minimum and only adds strain (visible as a worse reported affinity).
 
 ## Worked example (1iep)
 

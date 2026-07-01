@@ -67,6 +67,12 @@ private:
     const std::string m_message;
 };
 
+// Reads a tether file (one restraint per line: "atom x y z tol", '#' comments
+// and blank lines ignored) and returns the parsed restraints, each with k set
+// to global_k. Throws vina_runtime_error naming the offending line on malformed
+// input. Atom-index bounds checking against movable atoms happens later, at add time.
+std::vector<tether_restraint> read_tether_file(const std::string& filename, double global_k);
+
 class Vina {
 public:
 	// Constructor

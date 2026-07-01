@@ -1,0 +1,6 @@
+# 1iep imatinib scaffold tether (3 non-collinear rigid-core atoms)
+# Pins position + orientation -> should eliminate the molecular-flip failure.
+# columns: atom_index  x  y  z  tolerance      (force constant k is global, via --tether_k)
+0    16.600  51.810  14.798  0.5
+20   11.879  62.272  12.570  0.5
+30   15.600  48.260  18.446  0.5

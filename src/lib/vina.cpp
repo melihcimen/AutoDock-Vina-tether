@@ -810,6 +810,49 @@ void Vina::clear_tethers() {
 	m_model.clear_tethers();
 }
 
+std::vector<tether_restraint> read_tether_file(const std::string& filename, double global_k) {
+	std::ifstream in(filename.c_str());
+	if (!in) {
+		throw vina_runtime_error("Cannot open tether file: " + filename);
+	}
+
+	std::vector<tether_restraint> tethers;
+	std::string line;
+	int line_number = 0;
+
+	while (std::getline(in, line)) {
+		++line_number;
+
+		// Trim leading/trailing whitespace to reliably detect blank/comment lines.
+		std::string trimmed = boost::algorithm::trim_copy(line);
+		if (trimmed.empty() || trimmed[0] == '#')
+			continue; // skip blank lines and comments
+
+		// Each data line must have exactly 5 whitespace-separated fields.
+		std::istringstream ss(trimmed);
+		int atom;
+		double x, y, z, tol;
+		std::string extra;
+		if (!(ss >> atom >> x >> y >> z >> tol)) {
+			throw vina_runtime_error("Malformed tether file line " + std::to_string(line_number)
+			                         + " (expected 'atom x y z tol'): " + line);
+		}
+		if (ss >> extra) {
+			throw vina_runtime_error("Too many fields on tether file line " + std::to_string(line_number)
+			                         + " (expected exactly 5: 'atom x y z tol'): " + line);
+		}
+
+		tether_restraint t;
+		t.atom = (sz)atom;
+		t.ref = vec(x, y, z);
+		t.k = global_k;
+		t.tol = tol;
+		tethers.push_back(t);
+	}
+
+	return tethers;
+}
+
 std::vector<double> Vina::optimize(output_type& out, int max_steps) {
 	// Local optimization of the ligand conf
 	change g(m_model.get_size());

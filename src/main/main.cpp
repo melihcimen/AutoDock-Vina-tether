@@ -143,6 +143,7 @@ Thank you!\n";
 		double tether_x = 0, tether_y = 0, tether_z = 0;
 		double tether_k = 5.0;     // default force constant
 		double tether_tol = 2.0;   // default tolerance (Angstrom)
+		std::string tether_file;   // path to multi-atom tether file; empty = not used
 
 		// autodock4.2 weights
 		double weight_ad4_vdw   = 0.1662;
@@ -258,6 +259,7 @@ Thank you!\n";
 			("tether_z", value<double>(&tether_z), "reference Z coordinate (Angstrom)")
 			("tether_k", value<double>(&tether_k)->default_value(5.0), "tether force constant (kcal/mol/Angstrom^2)")
 			("tether_tol", value<double>(&tether_tol)->default_value(2.0), "tether tolerance radius (Angstrom); no penalty within this distance")
+			("tether_file", value<std::string>(&tether_file), "file with multiple tethers, one per line: 'atom x y z tol' (# comments allowed). Uses --tether_k as the global force constant.")
 		;
 		options_description config("Configuration file (optional)");
 		config.add_options()
@@ -451,7 +453,18 @@ Thank you!\n";
 				}
 			}
 
-			// Add tether if the user specified one (ligand is initialized and maps are computed here)
+			// Add tethers if the user specified any (ligand is initialized and maps are computed here)
+			// Multi-atom tether file (rDock-style scaffold tethering)
+			if (vm.count("tether_file") && !tether_file.empty()) {
+				std::vector<tether_restraint> file_tethers = read_tether_file(tether_file, tether_k);
+				VINA_FOR_IN(i, file_tethers) {
+					const tether_restraint& t = file_tethers[i];
+					// v.add_tether does the movable-atom bounds check and prints the confirmation line per atom
+					v.add_tether((int)t.atom, t.ref[0], t.ref[1], t.ref[2], t.k, t.tol);
+				}
+			}
+
+			// Single-atom tether (existing, keep working)
 			if (vm.count("tether_atom") && tether_atom >= 0) {
 				if (!vm.count("tether_x") || !vm.count("tether_y") || !vm.count("tether_z")) {
 					std::cerr << "ERROR: --tether_atom requires --tether_x, --tether_y, and --tether_z.\n";
