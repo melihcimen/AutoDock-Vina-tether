@@ -1,0 +1,23 @@
+*.DS_Store
+*.o
+build/python/vina/autodock_vina_wrap.cpp
+build/python/vina/vina_wrapper.py
+build/python/vina.egg-info/
+build/python/build/
+
+# Local harness config
+.claude/
+
+# Precomputed AutoDock affinity grid maps (large, regenerable)
+example/**/*.map
+
+# Windows download metadata (extraction artifacts)
+*Zone.Identifier
+
+# Compiled binaries
+build/linux/release/vina
+build/linux/debug/vina
+build/linux/release/vina_split
+build/linux/debug/vina_split
+linktest
+linktest.cpp
