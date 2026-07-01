@@ -21,3 +21,4 @@ build/linux/release/vina_split
 build/linux/debug/vina_split
 linktest
 linktest.cpp
+__pycache__/
