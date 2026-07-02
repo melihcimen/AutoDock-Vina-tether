@@ -308,7 +308,7 @@ obextension = Extension(
              'src/lib/parallel_progress.cpp', 'src/lib/model.cpp', 'src/lib/coords.cpp',
              'src/lib/ad4cache.cpp', 'src/lib/grid.cpp', 'src/lib/parallel_mc.cpp', 
              'src/lib/conf_independent.cpp', 'src/lib/parse_pdbqt.cpp',
-             'src/lib/cache.cpp', 'src/lib/tether.cpp', autodock_swig_interface],
+             'src/lib/cache.cpp', 'src/lib/tether.cpp', 'src/lib/dihedral_tether.cpp', autodock_swig_interface],
     extra_link_args=['-lboost_thread', '-lboost_serialization',
                      '-lboost_filesystem', '-lboost_program_options'],
     #libraries=['openbabel'],

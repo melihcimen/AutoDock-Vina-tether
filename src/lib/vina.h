@@ -73,6 +73,15 @@ private:
 // input. Atom-index bounds checking against movable atoms happens later, at add time.
 std::vector<tether_restraint> read_tether_file(const std::string& filename, double global_k);
 
+// Reads a dihedral tether file (one restraint per line: "torsion_index ref [tol]",
+// angles in DEGREES; a line may omit tol to fall back to global_tol_deg;
+// '#' comments and blank lines ignored). Returns restraints with angles
+// converted to RADIANS and k set to global_k. Throws vina_runtime_error
+// naming the offending line on malformed input. Torsion-index bounds checking
+// against the primary ligand's torsions happens later, at add time.
+std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& filename,
+                                                          double global_k, double global_tol_deg);
+
 class Vina {
 public:
 	// Constructor
@@ -148,6 +157,10 @@ public:
 	std::vector<double> optimize(const int max_steps=0);
 	void add_tether(int atom, double x, double y, double z, double k, double tol);
 	void clear_tethers();
+	// Dihedral tether: ref and tol in RADIANS, k in kcal/mol/rad^2. torsion_index
+	// is 0-based into the primary ligand's torsions (DFS/BRANCH order).
+	void add_dihedral_tether(int torsion_index, double ref, double k, double tol);
+	void clear_dihedral_tethers();
 	void global_search(const int exhaustiveness=8, const int n_poses=20, const double min_rmsd=1.0, const int max_evals=0);
 	std::string get_poses(int how_many=9, double energy_range=3.0);
 	std::vector< std::vector<double> > get_poses_coordinates(int how_many=9, double energy_range=3.0);

@@ -810,6 +810,95 @@ void Vina::clear_tethers() {
 	m_model.clear_tethers();
 }
 
+void Vina::add_dihedral_tether(int torsion_index, double ref, double k, double tol) {
+	// Validate: ligand must be initialized so we know how many torsions exist.
+	if (!m_ligand_initialized) {
+		throw vina_runtime_error("Cannot add dihedral tether: ligand not initialized. Load the ligand first.");
+	}
+	// Validate: torsion index must be within the primary ligand's torsion range.
+	sz n_tors = m_model.num_torsions_for_tether();
+	if (torsion_index < 0 || (sz)torsion_index >= n_tors) {
+		throw vina_runtime_error("Dihedral tether torsion index out of range (ligand has "
+		                         + std::to_string(n_tors) + " torsions).");
+	}
+	dihedral_restraint t;
+	t.torsion_index = (sz)torsion_index;
+	t.ref = ref;
+	t.k = k;
+	t.tol = tol;
+	m_model.add_dihedral_tether(t);
+
+	// Report so the user can verify the intended torsion. Angles echoed in degrees.
+	if (m_verbosity > 0) {
+		const double rad2deg = 180.0 / pi;
+		std::cout << "Dihedral tether added: torsion " << torsion_index
+		          << " tethered to reference " << (ref * rad2deg) << " deg"
+		          << " with k=" << k << " kcal/mol/rad^2, tol=" << (tol * rad2deg) << " deg\n";
+	}
+}
+
+void Vina::clear_dihedral_tethers() {
+	m_model.clear_dihedral_tethers();
+}
+
+std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& filename,
+                                                          double global_k, double global_tol_deg) {
+	std::ifstream in(filename.c_str());
+	if (!in) {
+		throw vina_runtime_error("Cannot open dihedral tether file: " + filename);
+	}
+
+	const double deg2rad = pi / 180.0;
+	std::vector<dihedral_restraint> tethers;
+	std::string line;
+	int line_number = 0;
+
+	while (std::getline(in, line)) {
+		++line_number;
+
+		std::string trimmed = boost::algorithm::trim_copy(line);
+		if (trimmed.empty() || trimmed[0] == '#')
+			continue; // skip blank lines and comments
+
+		// Each data line is "torsion_index ref [tol]" with angles in DEGREES.
+		// tol is optional; if omitted it falls back to global_tol_deg.
+		std::istringstream ss(trimmed);
+		int torsion_index;
+		double ref_deg;
+		if (!(ss >> torsion_index >> ref_deg)) {
+			throw vina_runtime_error("Malformed dihedral tether file line " + std::to_string(line_number)
+			                         + " (expected 'torsion_index ref [tol]'): " + line);
+		}
+		// Optional third field = per-line tol; if absent, fall back to the global tol.
+		// (Read as a token first, because under C++11 a failed numeric extraction
+		// would clobber the value to 0 rather than leave the default in place.)
+		double tol_deg = global_tol_deg;
+		std::string tok;
+		if (ss >> tok) {
+			try {
+				tol_deg = std::stod(tok);
+			} catch (const std::exception&) {
+				throw vina_runtime_error("Malformed tol on dihedral tether file line "
+				                         + std::to_string(line_number) + ": " + line);
+			}
+			std::string extra;
+			if (ss >> extra) {
+				throw vina_runtime_error("Too many fields on dihedral tether file line " + std::to_string(line_number)
+				                         + " (expected at most 3: 'torsion_index ref [tol]'): " + line);
+			}
+		}
+
+		dihedral_restraint t;
+		t.torsion_index = (sz)torsion_index;
+		t.ref = ref_deg * deg2rad;
+		t.k = global_k;
+		t.tol = tol_deg * deg2rad;
+		tethers.push_back(t);
+	}
+
+	return tethers;
+}
+
 std::vector<tether_restraint> read_tether_file(const std::string& filename, double global_k) {
 	std::ifstream in(filename.c_str());
 	if (!in) {

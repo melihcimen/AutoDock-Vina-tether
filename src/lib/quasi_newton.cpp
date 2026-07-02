@@ -22,6 +22,7 @@
 
 #include "quasi_newton.h"
 #include "bfgs.h"
+#include "dihedral_tether.h"
 
 
 struct quasi_newton_aux {
@@ -35,7 +36,19 @@ struct quasi_newton_aux {
     fl operator()(const conf& c, change& g) {
         // Before evaluating conf, we have to update model
         m->set(c);
-        const fl tmp = m->eval_deriv(*p, *ig, v, g);
+        fl tmp = m->eval_deriv(*p, *ig, v, g);
+        // Dihedral tether: applied HERE (not inside eval_deriv) because the
+        // torsion values live in the conf `c`, which the model does not
+        // store -- eval_deriv sees only Cartesian coords. Here both the
+        // torsion values (c.ligands[0].torsions) and the torsion gradient
+        // slot (g.ligands[0].torsions), already populated by ligands.derivative,
+        // are in scope, so we add the flat-bottom angular penalty to both.
+        // Empty restraint list => this branch is skipped => byte-identical to stock.
+        // Applies to the primary ligand (ligands[0]).
+        if (m->has_dihedral_tethers() && !g.ligands.empty())
+            tmp += eval_dihedral_tether_deriv(m->dihedral_tethers(),
+                                              c.ligands[0].torsions,
+                                              g.ligands[0].torsions);
         return tmp;
     }
 };

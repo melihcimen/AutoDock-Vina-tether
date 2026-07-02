@@ -31,6 +31,7 @@
 #include "igrid.h"
 #include "grid_dim.h"
 #include "tether.h"
+#include "dihedral_tether.h"
 
 
 struct interacting_pair {
@@ -96,6 +97,13 @@ public:
 	void clear_tethers() { m_tethers.clear(); }
 	bool has_tethers() const { return !m_tethers.empty(); }
 	sz num_movable_atoms_for_tether() const { return m_num_movable_atoms; } // helper for bounds-checking at the API layer
+	// Dihedral (torsion-angle) tethers -- angular counterpart of the position tethers above.
+	void add_dihedral_tether(const dihedral_restraint& t) { m_dihedral_tethers.push_back(t); }
+	void clear_dihedral_tethers() { m_dihedral_tethers.clear(); }
+	bool has_dihedral_tethers() const { return !m_dihedral_tethers.empty(); }
+	const std::vector<dihedral_restraint>& dihedral_tethers() const { return m_dihedral_tethers; }
+	// Number of torsions of the primary ligand, for bounds-checking a dihedral tether index at the API layer.
+	sz num_torsions_for_tether() const { return ligands.empty() ? 0 : ligands.count_torsions()[0]; }
 	sz num_internal_pairs() const;
 	sz num_other_pairs() const { return other_pairs.size(); }
 	sz num_ligands() const { return ligands.size(); }
@@ -226,6 +234,7 @@ private:
 	sz m_num_movable_atoms;
 	atom_type::t m_atom_typing_used;
 	std::vector<tether_restraint> m_tethers;
+	std::vector<dihedral_restraint> m_dihedral_tethers;
 };
 
 #endif

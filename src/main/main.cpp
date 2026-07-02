@@ -144,6 +144,10 @@ Thank you!\n";
 		double tether_k = 5.0;     // default force constant
 		double tether_tol = 2.0;   // default tolerance (Angstrom)
 		std::string tether_file;   // path to multi-atom tether file; empty = not used
+		// dihedral (torsion-angle) tethering
+		std::string dihedral_tether_file;   // path to dihedral tether file; empty = not used
+		double dihedral_tether_k = 5.0;      // default force constant (kcal/mol/rad^2)
+		double dihedral_tether_tol = 10.0;   // default tolerance (degrees)
 
 		// autodock4.2 weights
 		double weight_ad4_vdw   = 0.1662;
@@ -260,6 +264,9 @@ Thank you!\n";
 			("tether_k", value<double>(&tether_k)->default_value(5.0), "tether force constant (kcal/mol/Angstrom^2)")
 			("tether_tol", value<double>(&tether_tol)->default_value(2.0), "tether tolerance radius (Angstrom); no penalty within this distance")
 			("tether_file", value<std::string>(&tether_file), "file with multiple tethers, one per line: 'atom x y z tol' (# comments allowed). Uses --tether_k as the global force constant.")
+			("dihedral_tether_file", value<std::string>(&dihedral_tether_file), "file with dihedral (torsion-angle) tethers, one per line: 'torsion_index ref [tol]' with angles in DEGREES (# comments allowed). ref=0 holds a torsion at the input-pose conformation. Uses --dihedral_tether_k as the global force constant and --dihedral_tether_tol when a line omits tol.")
+			("dihedral_tether_k", value<double>(&dihedral_tether_k)->default_value(5.0), "dihedral tether force constant (kcal/mol/rad^2)")
+			("dihedral_tether_tol", value<double>(&dihedral_tether_tol)->default_value(10.0), "dihedral tether tolerance (degrees); no penalty within this angular deviation")
 		;
 		options_description config("Configuration file (optional)");
 		config.add_options()
@@ -471,6 +478,18 @@ Thank you!\n";
 					exit(EXIT_FAILURE);
 				}
 				v.add_tether(tether_atom, tether_x, tether_y, tether_z, tether_k, tether_tol);
+			}
+
+			// Dihedral (torsion-angle) tether file
+			if (vm.count("dihedral_tether_file") && !dihedral_tether_file.empty()) {
+				std::vector<dihedral_restraint> file_dtethers =
+					read_dihedral_tether_file(dihedral_tether_file, dihedral_tether_k, dihedral_tether_tol);
+				VINA_FOR_IN(i, file_dtethers) {
+					const dihedral_restraint& t = file_dtethers[i];
+					// v.add_dihedral_tether does the torsion-index bounds check and prints
+					// the confirmation line. API takes radians (as parsed from the file).
+					v.add_dihedral_tether((int)t.torsion_index, t.ref, t.k, t.tol);
+				}
 			}
 
 			if (randomize_only) {
