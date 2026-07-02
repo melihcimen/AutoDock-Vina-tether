@@ -15,4 +15,6 @@ Prepared via the hardened pipeline (`validation/pipeline/run_astex_structure.py`
 | stock exh1 | 0.549 | 0.548 | 0.545 |
 | tethered exh1 (k=10, tol=0.5) | 0.486 | 0.477 | 0.414 |
 
-**No failure regime found with these seeds** — stock Vina already reproduces the crystal at exhaustiveness 1 on all three seeds (0/3 failures). Same situation as 1oyt: this target's small, low-torsion ligand (extent 9.71 A, the smallest of the batch) is intrinsically easy to dock even at exh1. The tether still nudges the pose slightly closer to crystal (0.55->0.41-0.49) even with nothing to "rescue," consistent with it gently biasing toward the reference without hurting an already-good pose.
+**No failure regime found with these three seeds** — stock Vina already reproduces the crystal at exhaustiveness 1 on seeds 1, 6, 9 (0/3 failures). Originally (batch 1) this was read as "1unl is intrinsically easy like 1oyt."
+
+**CORRECTED by the full 10-seed survey** (see `seed_survey_results.md`): 1unl actually has a genuine failure regime at seeds 4, 7, 10 (3/10 fail, ~7.2 A each), all rescued to ~0.41 A by the tether. The batch-1 conclusion above was an artifact of checking only 3 seeds that happened to all succeed — 1unl is correctly classified as **hard**, not easy. This is preserved here as a worked example of why the per-structure seed survey matters.

@@ -1,5 +1,13 @@
 # Astex Tether Benchmark — Batch 1 of ~3
 
+> **UPDATE:** the full 10-seed survey (`validation/seed_survey_all5_results.md`)
+> found that 1unl's "no failure to rescue" conclusion below was an artifact of
+> checking only seeds 1, 6, 9 -- 1unl actually has a genuine failure regime at
+> seeds 4, 7, 10 (3/10, ~7.2 A), all rescued to ~0.41 A. See
+> `validation/1unl/seed_survey_results.md`. This page is kept as-is for the
+> historical record of what the 3-seed check found; do not rely on its 1unl
+> classification.
+
 Three new structures run through the hardened pipeline
 (`validation/pipeline/run_astex_structure.py`, using `compute_box.py` and
 `pick_scaffold_tether.py`): 1oyt (thrombin), 1unl (CDK5), 1sj0 (beta-secretase).
