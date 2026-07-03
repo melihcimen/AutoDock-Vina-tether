@@ -1,0 +1,68 @@
+REMARK  Name = /tmp/claude-1000/-home-melih-AutoDock-Vina/d37cd3cc-4ff0-453a-97d5-b1ab2515c22b/scratchpad/new_astex_structures/1s19/ligand_raw.pdb
+REMARK  11 active torsions:
+REMARK  status: ('A' for Active; 'I' for Inactive)
+REMARK    1  A    between atoms: O2_1  and  C3_5
+REMARK    2  A    between atoms: O1_2  and  C1_3
+REMARK    3  A    between atoms: C6_8  and  C7_9
+REMARK    4  A    between atoms: C10_12  and  C19_21
+REMARK    5  A    between atoms: C13_15  and  C18_20
+REMARK    6  A    between atoms: C17_19  and  C20_22
+REMARK    7  A    between atoms: C20_22  and  C22_23
+REMARK    8  A    between atoms: C20_22  and  C21_25
+REMARK    9  A    between atoms: C24_24  and  C25_26
+REMARK   10  A    between atoms: C24_24  and  O3_29
+REMARK   11  A    between atoms: C24_24  and  C23_30
+REMARK                            x       y       z     vdW  Elec       q    Type
+REMARK                         _______ _______ _______ _____ _____    ______ ____
+ROOT
+ATOM      1  C7  MC9 A 500      14.201  22.415  34.314  0.00  0.00    +0.000 C 
+ATOM      2  C8  MC9 A 500      13.986  23.624  33.852  0.00  0.00    +0.000 C 
+ATOM      3  C9  MC9 A 500      14.435  24.111  32.379  0.00  0.00    +0.000 C 
+ATOM      4  C11 MC9 A 500      13.187  24.646  31.491  0.00  0.00    +0.000 C 
+ATOM      5  C12 MC9 A 500      12.231  25.592  32.391  0.00  0.00    +0.000 C 
+ATOM      6  C13 MC9 A 500      11.814  25.129  33.960  0.00  0.00    +0.000 C 
+ATOM      7  C14 MC9 A 500      13.250  24.729  34.667  0.00  0.00    +0.000 C 
+ATOM      8  C15 MC9 A 500      12.699  24.372  36.222  0.00  0.00    +0.000 C 
+ATOM      9  C16 MC9 A 500      11.475  25.384  36.380  0.00  0.00    +0.000 C 
+ATOM     10  C17 MC9 A 500      11.418  26.180  35.020  0.00  0.00    +0.000 C 
+ATOM     11  C18 MC9 A 500      10.787  23.783  33.642  0.00  0.00    +0.000 C 
+ENDROOT
+BRANCH   1  17
+ATOM     12  C1  MC9 A 500      14.181  18.037  35.698  0.00  0.00    +0.000 C 
+ATOM     13  C2  MC9 A 500      14.915  16.959  34.784  0.00  0.00    +0.000 C 
+ATOM     14  C3  MC9 A 500      16.075  17.628  33.885  0.00  0.00    +0.000 C 
+ATOM     15  C4  MC9 A 500      15.483  18.807  32.987  0.00  0.00    +0.000 C 
+ATOM     16  C5  MC9 A 500      14.678  19.885  33.787  0.00  0.00    +0.000 C 
+ATOM     17  C6  MC9 A 500      14.863  21.255  33.657  0.00  0.00    +0.000 C 
+ATOM     18  C10 MC9 A 500      13.601  19.195  34.773  0.00  0.00    +0.000 C 
+ATOM     19  C19 MC9 A 500      12.257  19.556  34.813  0.00  0.00    +0.000 C 
+BRANCH  14  20
+ATOM     20  O2  MC9 A 500      17.096  18.159  34.784  0.00  0.00    +0.000 OA
+ATOM     21  H   MC9 A 500      17.805  18.567  34.263  0.00  0.00    +0.000 HD
+ENDBRANCH  14  20
+BRANCH  12  22
+ATOM     22  O1  MC9 A 500      13.126  17.454  36.535  0.00  0.00    +0.000 OA
+ATOM     23  H   MC9 A 500      12.714  18.152  37.069  0.00  0.00    +0.000 HD
+ENDBRANCH  12  22
+ENDBRANCH   1  17
+BRANCH  10  24
+ATOM     24  C20 MC9 A 500       9.938  26.886  34.725  0.00  0.00    +0.000 C 
+ATOM     25  C21 MC9 A 500       9.865  28.248  35.448  0.00  0.00    +0.000 C 
+BRANCH  24  26
+ATOM     26  C22 MC9 A 500       8.608  26.155  35.079  0.00  0.00    +0.000 C 
+ATOM     27  C23 MC9 A 500       7.504  26.093  34.282  0.00  0.00    +0.000 C 
+BRANCH  27  28
+ATOM     28  C24 MC9 A 500       6.108  25.611  34.694  0.00  0.00    +0.000 C 
+BRANCH  28  29
+ATOM     29  C25 MC9 A 500       5.548  24.580  33.585  0.00  0.00    +0.000 C 
+ATOM     30  C26 MC9 A 500       5.038  25.524  32.472  0.00  0.00    +0.000 C 
+ATOM     31  C27 MC9 A 500       4.294  24.349  33.231  0.00  0.00    +0.000 C 
+ENDBRANCH  28  29
+BRANCH  28  32
+ATOM     32  O3  MC9 A 500       5.253  26.752  34.973  0.00  0.00    +0.000 OA
+ATOM     33  H   MC9 A 500       5.180  27.303  34.178  0.00  0.00    +0.000 HD
+ENDBRANCH  28  32
+ENDBRANCH  27  28
+ENDBRANCH  24  26
+ENDBRANCH  10  24
+TORSDOF 8
