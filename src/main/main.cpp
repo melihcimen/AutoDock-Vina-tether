@@ -30,6 +30,7 @@
 #include "vina.h"
 #include "utils.h"
 #include "scoring_function.h"
+#include "prepare_tether.h"
 #include <unordered_map>
 #include <boost/filesystem.hpp>
 
@@ -149,6 +150,16 @@ Thank you!\n";
 		std::string dihedral_tether_file;   // path to dihedral tether file; empty = not used
 		double dihedral_tether_k = 5.0;      // default force constant (kcal/mol/rad^2)
 		double dihedral_tether_tol = 10.0;   // default tolerance (degrees)
+
+		// --prepare_tether (non-docking scaffold-prep mode)
+		bool prepare_tether = false;
+		std::string pt_ref;             // reference ligand (mol2)
+		std::string pt_analog;          // analog ligand (mol2)
+		std::string pt_scaffold_mol2;   // scaffold fragment (mol2)
+		std::string pt_scaffold_smarts; // scaffold as SMARTS (Stage 2)
+		std::string pt_out_ligand;      // aligned analog output (mol2)
+		std::string pt_out_ref;         // reference-coordinate output for --tether_reference
+		bool pt_strict = false;         // require bond order/aromatic to match during scaffold matching
 
 		// autodock4.2 weights
 		double weight_ad4_vdw   = 0.1662;
@@ -270,6 +281,17 @@ Thank you!\n";
 			("dihedral_tether_k", value<double>(&dihedral_tether_k)->default_value(5.0), "dihedral tether force constant (kcal/mol/rad^2)")
 			("dihedral_tether_tol", value<double>(&dihedral_tether_tol)->default_value(10.0), "dihedral tether tolerance (degrees); no penalty within this angular deviation")
 		;
+		options_description prepare("Scaffold tether preparation (non-docking)");
+		prepare.add_options()
+			("prepare_tether", bool_switch(&prepare_tether), "run the non-docking prep: match a scaffold in a reference and an analog (mol2), rigidly align the analog onto the reference over the scaffold, and write an aligned analog plus a reference-coordinate file for --tether_reference. No receptor/box needed.")
+			("ref", value<std::string>(&pt_ref), "[--prepare_tether] reference ligand in its docked 3D pose (mol2)")
+			("analog", value<std::string>(&pt_analog), "[--prepare_tether] analog ligand to align, any 3D conformer (mol2)")
+			("scaffold_mol2", value<std::string>(&pt_scaffold_mol2), "[--prepare_tether] scaffold fragment as a mol2 (the query). Mutually exclusive with --scaffold_smarts.")
+			("scaffold_smarts", value<std::string>(&pt_scaffold_smarts), "[--prepare_tether] scaffold as a SMARTS string (Stage 2; not yet implemented)")
+			("out_ligand", value<std::string>(&pt_out_ligand), "[--prepare_tether] output path for the aligned analog (mol2)")
+			("out_ref", value<std::string>(&pt_out_ref), "[--prepare_tether] output path for the reference-coordinate file consumed by --tether_reference")
+			("scaffold_strict", bool_switch(&pt_strict), "[--prepare_tether] also require bond order/aromatic flag to match (default: element + connectivity)")
+		;
 		options_description config("Configuration file (optional)");
 		config.add_options()
 			("config", value<std::string>(&config_name), "the above options can be put here")
@@ -281,8 +303,8 @@ Thank you!\n";
 			("version",       bool_switch(&version), "display program version")
 		;
 		options_description desc, desc_config, desc_simple;
-		desc       .add(inputs).add(search_area).add(outputs).add(advanced).add(tethering).add(misc).add(config).add(info);
-		desc_config.add(inputs).add(search_area).add(outputs).add(advanced).add(tethering).add(misc);
+		desc       .add(inputs).add(search_area).add(outputs).add(advanced).add(tethering).add(prepare).add(misc).add(config).add(info);
+		desc_config.add(inputs).add(search_area).add(outputs).add(advanced).add(tethering).add(prepare).add(misc);
 		desc_simple.add(inputs).add(search_area).add(outputs).add(misc).add(config).add(info);
 
 		std::cout << version_string << '\n';
@@ -325,6 +347,21 @@ Thank you!\n";
 
 		if (version) {
 			return 0;
+		}
+
+		// Non-docking scaffold-prep mode. Dispatched here, before any receptor/maps/
+		// scoring-function validation, because it needs none of those. It reads only
+		// mol2 ligands + a scaffold and writes an aligned analog and a reference file.
+		if (prepare_tether) {
+			prepare_tether_options pt;
+			pt.ref_file        = pt_ref;
+			pt.analog_file     = pt_analog;
+			pt.scaffold_mol2   = pt_scaffold_mol2;
+			pt.scaffold_smarts = pt_scaffold_smarts;
+			pt.out_ligand      = pt_out_ligand;
+			pt.out_ref         = pt_out_ref;
+			pt.strict_bonds    = pt_strict;
+			return run_prepare_tether(pt);
 		}
 
 		if (verbosity > 0) {

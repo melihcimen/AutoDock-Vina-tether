@@ -30,6 +30,46 @@ pharmacophore constraint — without otherwise changing the scoring function.
 
 These options appear under **Tethering (optional)** in `vina --help_advanced`.
 
+## Preparing a scaffold reference (`--prepare_tether`)
+
+`--tether_reference` needs a coordinate file, and the analog you want to dock must
+be positioned so its scaffold overlays the reference pose. `--prepare_tether` does
+that alignment for you — a **non-docking** mode that folds the chemistry-prep step
+(previously an external Python/RDKit script) into Vina itself. The only external
+tool still needed is Meeko (ligand → PDBQT).
+
+Given a reference ligand in its docked pose and an analog to dock (both 3D **mol2**,
+which carries elements, explicit bonds, and aromaticity), plus a scaffold, it:
+
+1. matches the scaffold in both molecules (subgraph match; symmetry-aware),
+2. rigidly superimposes the analog onto the reference over the scaffold (Kabsch;
+   for a symmetric scaffold it picks the lowest-RMSD atom correspondence), and
+3. writes the **aligned analog** (mol2) and a **reference-coordinate file** ready
+   for `--tether_reference`.
+
+```bash
+vina --prepare_tether \
+     --ref     reference.mol2 \        # reference ligand, docked 3D pose
+     --analog  analog.mol2 \           # analog to dock, any 3D conformer
+     --scaffold_mol2 scaffold.mol2 \   # the shared scaffold as a mol2 fragment
+     --out_ligand analog_aligned.mol2 \
+     --out_ref    ref.txt
+
+# then: Meeko analog_aligned.mol2 -> analog.pdbqt, and dock with the tether
+vina --receptor rec.pdbqt --ligand analog.pdbqt \
+     --center_x .. --size_x .. \
+     --tether_reference ref.txt --tether_k 10
+```
+
+Scaffold matching is by **element + connectivity** by default (robust against
+Kekulé/aromatic bookkeeping differences); add `--scaffold_strict` to also require
+bond order and aromatic flags to agree. mol2 input is required (PDBQT lacks the
+chemical graph and is rejected). Reference coordinates are consumed unchanged by
+`--tether_reference`, whose own coordinate→index resolution is described below.
+
+> SMARTS scaffolds (`--scaffold_smarts`) are planned (Stage 2); for now use
+> `--scaffold_mol2`.
+
 ## Coordinate-reference tethering (`--tether_reference`)
 
 `--tether_file` expects Vina's **internal** movable-atom indices, which differ
