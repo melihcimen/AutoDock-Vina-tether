@@ -142,8 +142,9 @@ Thank you!\n";
 		int tether_atom = -1;      // -1 means "no tether"
 		double tether_x = 0, tether_y = 0, tether_z = 0;
 		double tether_k = 5.0;     // default force constant
-		double tether_tol = 2.0;   // default tolerance (Angstrom)
+		double tether_tol = 0.5;   // default (global) tolerance (Angstrom)
 		std::string tether_file;   // path to multi-atom tether file; empty = not used
+		std::string tether_reference; // path to coordinate reference file (indices resolved internally); empty = not used
 		// dihedral (torsion-angle) tethering
 		std::string dihedral_tether_file;   // path to dihedral tether file; empty = not used
 		double dihedral_tether_k = 5.0;      // default force constant (kcal/mol/rad^2)
@@ -262,8 +263,9 @@ Thank you!\n";
 			("tether_y", value<double>(&tether_y), "reference Y coordinate (Angstrom)")
 			("tether_z", value<double>(&tether_z), "reference Z coordinate (Angstrom)")
 			("tether_k", value<double>(&tether_k)->default_value(5.0), "tether force constant (kcal/mol/Angstrom^2)")
-			("tether_tol", value<double>(&tether_tol)->default_value(2.0), "tether tolerance radius (Angstrom); no penalty within this distance")
+			("tether_tol", value<double>(&tether_tol)->default_value(0.5), "tether tolerance radius (Angstrom); no penalty within this distance. Global default for --tether_reference atoms and single-atom --tether_atom.")
 			("tether_file", value<std::string>(&tether_file), "file with multiple tethers, one per line: 'atom x y z tol' (# comments allowed). Uses --tether_k as the global force constant.")
+			("tether_reference", value<std::string>(&tether_reference), "scaffold reference by COORDINATE (no indices): a plain 'x y z [tol]' list or a .pdb/.pdbqt (ATOM/HETATM coords). Each atom is resolved to the nearest input ligand atom internally. Uses --tether_k and --tether_tol as defaults. Mutually exclusive with --tether_file.")
 			("dihedral_tether_file", value<std::string>(&dihedral_tether_file), "file with dihedral (torsion-angle) tethers, one per line: 'torsion_index ref [tol]' with angles in DEGREES (# comments allowed). ref=0 holds a torsion at the input-pose conformation. Uses --dihedral_tether_k as the global force constant and --dihedral_tether_tol when a line omits tol.")
 			("dihedral_tether_k", value<double>(&dihedral_tether_k)->default_value(5.0), "dihedral tether force constant (kcal/mol/rad^2)")
 			("dihedral_tether_tol", value<double>(&dihedral_tether_tol)->default_value(10.0), "dihedral tether tolerance (degrees); no penalty within this angular deviation")
@@ -461,8 +463,25 @@ Thank you!\n";
 			}
 
 			// Add tethers if the user specified any (ligand is initialized and maps are computed here)
+			// Coordinate-based scaffold tethering resolves indices internally; it
+			// cannot be combined with the hand-indexed --tether_file.
+			bool has_tether_reference = vm.count("tether_reference") && !tether_reference.empty();
+			bool has_tether_file      = vm.count("tether_file") && !tether_file.empty();
+			if (has_tether_reference && has_tether_file) {
+				std::cerr << "ERROR: --tether_reference and --tether_file are mutually exclusive.\n";
+				exit(EXIT_FAILURE);
+			}
+
+			// Coordinate reference: resolve each scaffold atom to an internal
+			// movable-atom index and attach a position tether (indices, provenance
+			// lines, and struct build all handled inside Vina).
+			if (has_tether_reference) {
+				std::vector<tether_reference_atom> refs = read_tether_reference_file(tether_reference);
+				v.add_tethers_from_reference(refs, tether_k, tether_tol);
+			}
+
 			// Multi-atom tether file (rDock-style scaffold tethering)
-			if (vm.count("tether_file") && !tether_file.empty()) {
+			if (has_tether_file) {
 				std::vector<tether_restraint> file_tethers = read_tether_file(tether_file, tether_k);
 				VINA_FOR_IN(i, file_tethers) {
 					const tether_restraint& t = file_tethers[i];

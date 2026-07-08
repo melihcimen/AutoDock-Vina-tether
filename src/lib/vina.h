@@ -82,6 +82,23 @@ std::vector<tether_restraint> read_tether_file(const std::string& filename, doub
 std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& filename,
                                                           double global_k, double global_tol_deg);
 
+// One scaffold atom given by COORDINATE (no index) for --tether_reference.
+// tol is the optional per-atom tolerance; NaN means "use the global default".
+struct tether_reference_atom {
+	vec pos;   // reference coordinate (x, y, z)
+	double tol;
+};
+
+// Reads a --tether_reference file and returns the scaffold atoms by coordinate.
+// Two auto-detected formats:
+//   (a) plain text, one atom per line "x y z [tol]" (blank lines and '#'
+//       comments ignored); a line may omit tol to use the global default (NaN);
+//   (b) a .pdb/.pdbqt file: each ATOM/HETATM record's coordinate (tol = NaN).
+// Detection is by extension (.pdb/.pdbqt) or by any ATOM/HETATM line present.
+// Throws vina_runtime_error naming the offending line on malformed input.
+// Index resolution against the loaded ligand happens later, at add time.
+std::vector<tether_reference_atom> read_tether_reference_file(const std::string& filename);
+
 class Vina {
 public:
 	// Constructor
@@ -156,6 +173,12 @@ public:
 	std::vector<double> score(double intramolecular_energy);
 	std::vector<double> optimize(const int max_steps=0);
 	void add_tether(int atom, double x, double y, double z, double k, double tol);
+	// Coordinate-based scaffold tethering: resolve each reference atom to the
+	// nearest movable ligand atom by INPUT coordinate, then add a position
+	// tether. Aborts (throws) on an unmatched (>0.3 A) or ambiguous
+	// (second-nearest within 0.5 A) reference atom. global_tol applies to any
+	// reference atom whose per-atom tol was omitted.
+	void add_tethers_from_reference(const std::vector<tether_reference_atom>& refs, double k, double global_tol);
 	void clear_tethers();
 	// Dihedral tether: ref and tol in RADIANS, k in kcal/mol/rad^2. torsion_index
 	// is 0-based into the primary ligand's torsions (DFS/BRANCH order).
@@ -199,6 +222,7 @@ private:
 	std::function<void(double)>* m_progress_callback;
 
 	std::string vina_remarks(output_type& pose, fl lb, fl ub);
+	std::string tether_remarks(); // provenance REMARK TETHER records for the output pdbqt ("" if none)
 	output_container remove_redundant(const output_container& in, fl min_rmsd);
 
 	void set_forcefield();

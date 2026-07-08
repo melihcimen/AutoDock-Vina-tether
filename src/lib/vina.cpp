@@ -23,6 +23,7 @@
 #include "vina.h"
 #include "scoring_function.h"
 #include "precalculate.h"
+#include <limits>
 
 
 void Vina::cite() {
@@ -584,8 +585,9 @@ std::string Vina::get_poses(int how_many, double energy_range) {
 			// Push the current pose to model
 			m_model.set(m_poses[i].c);
 
-			// Write conf
-			remarks = vina_remarks(m_poses[i], m_poses[i].lb, m_poses[i].ub);
+			// Write conf. Prepend tether provenance (empty if nothing tethered,
+			// keeping untethered output byte-identical).
+			remarks = tether_remarks() + vina_remarks(m_poses[i], m_poses[i].lb, m_poses[i].ub);
 			out << m_model.write_model(n + 1, remarks);
 
 			n++;
@@ -625,7 +627,8 @@ void Vina::write_pose(const std::string& output_name, const std::string& remark)
 	}
 
 	ofile f(make_path(output_name));
-	m_model.write_structure(f, format_remark.str());
+	// Prepend tether provenance (empty if nothing tethered).
+	m_model.write_structure(f, tether_remarks() + format_remark.str());
 }
 
 void Vina::randomize(const int max_steps) {
@@ -806,8 +809,81 @@ void Vina::add_tether(int atom, double x, double y, double z, double k, double t
 	}
 }
 
+void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& refs,
+                                      double k, double global_tol) {
+	if (!m_ligand_initialized) {
+		throw vina_runtime_error("Cannot add tethers: ligand not initialized. Load the ligand first.");
+	}
+	sz n = m_model.num_movable_atoms_for_tether();
+	if (n == 0) {
+		throw vina_runtime_error("Cannot resolve tether reference: model has no movable atoms.");
+	}
+
+	VINA_FOR_IN(r, refs) {
+		const vec& p = refs[r].pos;
+		// Resolve to the nearest movable ligand atom by INPUT coordinate,
+		// tracking the second-nearest to detect ambiguity.
+		double best = std::numeric_limits<double>::max();
+		double second = std::numeric_limits<double>::max();
+		sz best_i = 0;
+		VINA_FOR(i, n) {
+			double dist = (m_model.get_coords(i) - p).norm();
+			if (dist < best) { second = best; best = dist; best_i = i; }
+			else if (dist < second) { second = dist; }
+		}
+
+		if (best > 0.3) {
+			std::ostringstream msg;
+			msg.setf(std::ios::fixed, std::ios::floatfield);
+			msg << std::setprecision(3)
+			    << "Tether reference atom " << (r + 1) << " at (" << p[0] << ", " << p[1] << ", " << p[2]
+			    << ") has no movable ligand atom within 0.3 A (nearest is " << best << " A away).";
+			throw vina_runtime_error(msg.str());
+		}
+		if (second - best < 0.5) {
+			std::ostringstream msg;
+			msg.setf(std::ios::fixed, std::ios::floatfield);
+			msg << std::setprecision(3)
+			    << "Tether reference atom " << (r + 1) << " at (" << p[0] << ", " << p[1] << ", " << p[2]
+			    << ") is ambiguous: nearest movable atom is " << best << " A away, second-nearest "
+			    << second << " A (within 0.5 A of each other).";
+			throw vina_runtime_error(msg.str());
+		}
+
+		double tol = std::isnan(refs[r].tol) ? global_tol : refs[r].tol;
+		// Reuse the existing add path: bounds check, provenance line, struct build.
+		add_tether((int)best_i, p[0], p[1], p[2], k, tol);
+	}
+
+	if (m_verbosity > 0) {
+		std::cout << "Tether reference resolved: " << refs.size() << " atom(s) tethered"
+		          << " (k=" << k << ", default tol=" << global_tol << ")\n";
+	}
+}
+
 void Vina::clear_tethers() {
 	m_model.clear_tethers();
+}
+
+std::string Vina::tether_remarks() {
+	// Provenance for the output pdbqt: one header line plus one line per atom.
+	// Returns "" when nothing is tethered so untethered output stays byte-identical.
+	if (!m_model.has_tethers())
+		return std::string();
+
+	const std::vector<tether_restraint>& ts = m_model.tethers();
+	std::ostringstream r;
+	r.setf(std::ios::fixed, std::ios::floatfield);
+	r << "REMARK TETHER k=" << std::setprecision(3) << ts[0].k
+	  << " tol=" << std::setprecision(3) << ts[0].tol
+	  << " natoms=" << ts.size() << "\n";
+	VINA_FOR_IN(i, ts) {
+		const tether_restraint& t = ts[i];
+		r << "REMARK TETHER atom " << t.atom
+		  << " ref " << std::setprecision(3) << t.ref[0] << " " << t.ref[1] << " " << t.ref[2]
+		  << " tol " << std::setprecision(3) << t.tol << "\n";
+	}
+	return r.str();
 }
 
 void Vina::add_dihedral_tether(int torsion_index, double ref, double k, double tol) {
@@ -940,6 +1016,102 @@ std::vector<tether_restraint> read_tether_file(const std::string& filename, doub
 	}
 
 	return tethers;
+}
+
+std::vector<tether_reference_atom> read_tether_reference_file(const std::string& filename) {
+	std::ifstream in(filename.c_str());
+	if (!in) {
+		throw vina_runtime_error("Cannot open tether reference file: " + filename);
+	}
+
+	// Read every line up front so we can auto-detect the format.
+	std::vector<std::string> lines;
+	std::string line;
+	while (std::getline(in, line))
+		lines.push_back(line);
+
+	// PDB/PDBQT mode if the extension says so, or if any line begins with
+	// ATOM/HETATM. Otherwise parse as a plain "x y z [tol]" coordinate list.
+	bool pdb_mode = false;
+	std::string lower = boost::algorithm::to_lower_copy(filename);
+	if (boost::algorithm::ends_with(lower, ".pdb") || boost::algorithm::ends_with(lower, ".pdbqt"))
+		pdb_mode = true;
+	if (!pdb_mode) {
+		VINA_FOR_IN(i, lines) {
+			std::string t = boost::algorithm::trim_left_copy(lines[i]);
+			if (boost::algorithm::starts_with(t, "ATOM") || boost::algorithm::starts_with(t, "HETATM")) {
+				pdb_mode = true;
+				break;
+			}
+		}
+	}
+
+	const double NA = std::numeric_limits<double>::quiet_NaN();
+	std::vector<tether_reference_atom> refs;
+	int line_number = 0;
+
+	VINA_FOR_IN(i, lines) {
+		++line_number;
+		const std::string& raw = lines[i];
+
+		if (pdb_mode) {
+			// Take each ATOM/HETATM record's coordinate from fixed PDB columns
+			// 31-54 (0-indexed substrings 30..38, 38..46, 46..54).
+			if (!(boost::algorithm::starts_with(raw, "ATOM") || boost::algorithm::starts_with(raw, "HETATM")))
+				continue;
+			if (raw.size() < 54)
+				throw vina_runtime_error("Truncated ATOM/HETATM record on tether reference file line "
+				                         + std::to_string(line_number) + ": " + raw);
+			try {
+				double x = std::stod(raw.substr(30, 8));
+				double y = std::stod(raw.substr(38, 8));
+				double z = std::stod(raw.substr(46, 8));
+				tether_reference_atom a;
+				a.pos = vec(x, y, z);
+				a.tol = NA; // no per-atom tol in a PDB record; use the global default
+				refs.push_back(a);
+			} catch (const std::exception&) {
+				throw vina_runtime_error("Malformed coordinates on tether reference file line "
+				                         + std::to_string(line_number) + ": " + raw);
+			}
+		} else {
+			std::string trimmed = boost::algorithm::trim_copy(raw);
+			if (trimmed.empty() || trimmed[0] == '#')
+				continue; // skip blank lines and comments
+
+			std::istringstream ss(trimmed);
+			double x, y, z;
+			if (!(ss >> x >> y >> z)) {
+				throw vina_runtime_error("Malformed tether reference file line " + std::to_string(line_number)
+				                         + " (expected 'x y z [tol]'): " + raw);
+			}
+			// Optional fourth field = per-atom tol. Read as a token first so a
+			// failed numeric extraction doesn't clobber the NaN sentinel.
+			double tol = NA;
+			std::string tok;
+			if (ss >> tok) {
+				try {
+					tol = std::stod(tok);
+				} catch (const std::exception&) {
+					throw vina_runtime_error("Malformed tol on tether reference file line "
+					                         + std::to_string(line_number) + ": " + raw);
+				}
+				std::string extra;
+				if (ss >> extra)
+					throw vina_runtime_error("Too many fields on tether reference file line " + std::to_string(line_number)
+					                         + " (expected at most 4: 'x y z [tol]'): " + raw);
+			}
+			tether_reference_atom a;
+			a.pos = vec(x, y, z);
+			a.tol = tol;
+			refs.push_back(a);
+		}
+	}
+
+	if (refs.empty())
+		throw vina_runtime_error("No reference atoms found in tether reference file: " + filename);
+
+	return refs;
 }
 
 std::vector<double> Vina::optimize(output_type& out, int max_steps) {

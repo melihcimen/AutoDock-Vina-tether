@@ -96,6 +96,7 @@ public:
 	void add_tether(const tether_restraint& t) { m_tethers.push_back(t); }
 	void clear_tethers() { m_tethers.clear(); }
 	bool has_tethers() const { return !m_tethers.empty(); }
+	const std::vector<tether_restraint>& tethers() const { return m_tethers; } // for provenance REMARK records at the API layer
 	sz num_movable_atoms_for_tether() const { return m_num_movable_atoms; } // helper for bounds-checking at the API layer
 	// Dihedral (torsion-angle) tethers -- angular counterpart of the position tethers above.
 	void add_dihedral_tether(const dihedral_restraint& t) { m_dihedral_tethers.push_back(t); }

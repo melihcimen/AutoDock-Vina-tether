@@ -24,10 +24,69 @@ pharmacophore constraint — without otherwise changing the scoring function.
 | `--tether_y` | — | Reference Y coordinate (Angstrom). Required when `--tether_atom` is set. |
 | `--tether_z` | — | Reference Z coordinate (Angstrom). Required when `--tether_atom` is set. |
 | `--tether_k` | `5.0` | Force constant (kcal/mol/Angstrom^2). Larger values pull harder. |
-| `--tether_tol` | `2.0` | Tolerance radius (Angstrom). No penalty is applied within this distance of the reference. |
-| `--tether_file` | — | File specifying multiple tethers (see below). Uses `--tether_k` as the global force constant. Can be combined with the single-atom flags. |
+| `--tether_tol` | `0.5` | Tolerance radius (Angstrom). No penalty is applied within this distance of the reference. Also the global default for `--tether_reference` atoms without a per-line tol. |
+| `--tether_file` | — | File specifying multiple tethers by **internal index** (see below). Uses `--tether_k` as the global force constant. Can be combined with the single-atom flags. |
+| `--tether_reference` | — | Scaffold reference by **coordinate** (no indices). Vina resolves each atom to the nearest input ligand atom itself — no external harvest script. See [below](#coordinate-reference-tethering---tether_reference). Mutually exclusive with `--tether_file`. |
 
 These options appear under **Tethering (optional)** in `vina --help_advanced`.
+
+## Coordinate-reference tethering (`--tether_reference`)
+
+`--tether_file` expects Vina's **internal** movable-atom indices, which differ
+from input-file order because of branch-tree construction. Historically you had
+to harvest those indices with an external script
+(`validation/pipeline/pick_scaffold_tether.py`) before writing the file — a
+brittle step, because a stale index silently tethers the *wrong* physical atom.
+
+`--tether_reference` folds that entire step into Vina. You give scaffold atoms by
+**coordinate**, and Vina resolves each to the nearest input ligand atom itself:
+
+- **nearest match > 0.3 Angstrom** → error naming the reference atom and distance, then abort;
+- **second-nearest within 0.5 Angstrom of the nearest** (ambiguous) → error and abort;
+- otherwise the atom's internal index is recorded and a position tether is attached
+  (identical struct and penalty math as `--tether_file`).
+
+### Reference file formats (auto-detected)
+
+- **Plain text** — one atom per line, `x y z [tol]`. Blank lines and `#` comments
+  are ignored. A line may omit `tol` to use the global `--tether_tol`.
+- **`.pdb` / `.pdbqt`** — each `ATOM`/`HETATM` record's coordinate is taken
+  (e.g. carve the scaffold atoms out of the reference structure, or pass a whole
+  ligand file to tether every atom). These use the global `--tether_tol`.
+
+Detection is by extension (`.pdb`/`.pdbqt`) or by any `ATOM`/`HETATM` line present;
+anything else is parsed as the plain coordinate list.
+
+### Example (1iep)
+
+```bash
+# ref.txt: the three scaffold atom coordinates, no indices
+#   14.789  52.612  15.983
+#   17.148  55.406  10.154
+#   16.747  48.568  17.608
+vina \
+  --receptor example/python_scripting/1iep_receptor.pdbqt \
+  --ligand   example/python_scripting/1iep_ligand.pdbqt \
+  --center_x 15.190 --center_y 53.903 --center_z 16.917 \
+  --size_x 24.7 --size_y 24.7 --size_z 24.7 \
+  --tether_reference ref.txt --tether_k 10 \
+  --out 1iep_scaffold_out.pdbqt
+```
+
+Each resolved atom prints its `Tether added:` confirmation line, followed by a
+`Tether reference resolved: N atom(s) tethered` summary.
+
+### Provenance in the output
+
+Every pose in the output pdbqt is self-documenting — it carries `REMARK TETHER`
+records for exactly what was constrained, so you never need a separate notebook:
+
+```
+REMARK TETHER k=10.000 tol=0.500 natoms=3
+REMARK TETHER atom 25 ref 14.789 52.612 15.983 tol 0.500
+REMARK TETHER atom 8 ref 17.148 55.406 10.154 tol 0.500
+REMARK TETHER atom 29 ref 16.747 48.568 17.608 tol 0.500
+```
 
 ## Multi-atom scaffold tethering (`--tether_file`)
 
