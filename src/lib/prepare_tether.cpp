@@ -20,6 +20,44 @@ static std::vector<vec> scaffold_coords(const mol2_molecule& mol, const std::vec
 	return out;
 }
 
+// Number of explicit hydrogen atoms in a molecule.
+static int count_hydrogens(const mol2_molecule& m) {
+	int n = 0;
+	for (sz i = 0; i < m.atoms.size(); ++i)
+		if (m.atoms[i].element == "H")
+			n++;
+	return n;
+}
+
+// Returns a copy of `m` with all hydrogens removed (heavy atoms kept in their
+// original order, bonds among them re-indexed). Scaffold matching is heavy-atom
+// only, so an explicit-H scaffold matches without the user pre-stripping it. The
+// preserved heavy-atom order keeps the result byte-identical to a manually
+// H-stripped (e.g. `obabel -d`) scaffold.
+static mol2_molecule drop_hydrogens(const mol2_molecule& m) {
+	mol2_molecule out;
+	out.raw_lines = m.raw_lines; // not used downstream here, but keep the object complete
+	std::vector<int> remap(m.atoms.size(), -1);
+	for (sz i = 0; i < m.atoms.size(); ++i) {
+		if (m.atoms[i].element == "H")
+			continue;
+		remap[i] = (int)out.atoms.size();
+		out.atoms.push_back(m.atoms[i]);
+	}
+	for (sz b = 0; b < m.bonds.size(); ++b) {
+		int na = remap[m.bonds[b].a];
+		int nb = remap[m.bonds[b].b];
+		if (na < 0 || nb < 0)
+			continue; // bond touched a hydrogen
+		mol2_bond nbnd = m.bonds[b];
+		nbnd.a = na;
+		nbnd.b = nb;
+		out.bonds.push_back(nbnd);
+	}
+	out.build_adjacency();
+	return out;
+}
+
 int run_prepare_tether(const prepare_tether_options& opt) {
 	try {
 		// --- Validate options ---
@@ -42,6 +80,12 @@ int run_prepare_tether(const prepare_tether_options& opt) {
 		mol2_molecule ref      = read_mol2(opt.ref_file);
 		mol2_molecule analog   = read_mol2(opt.analog_file);
 
+		// H is stripped from the scaffold (matching is heavy-atom only); track how
+		// many were dropped and whether the ligands carry explicit H, for hinting.
+		int scaffold_h_dropped = 0;
+		int ref_h = count_hydrogens(ref);
+		int analog_h = count_hydrogens(analog);
+
 		// --- Build the scaffold query, either from a mol2 fragment or a SMARTS ---
 		query_graph query;
 		std::string scaffold_desc;
@@ -54,11 +98,38 @@ int run_prepare_tether(const prepare_tether_options& opt) {
 			mode = MATCH_ELEMENT_CONNECTIVITY;
 		} else {
 			mol2_molecule scaffold = read_mol2(opt.scaffold_mol2);
+			// Drop scaffold hydrogens so an explicit-H scaffold matches heavy-atom-wise
+			// without the user pre-stripping it (heavy-atom order preserved).
+			int raw_atoms = (int)scaffold.atoms.size();
+			scaffold = drop_hydrogens(scaffold);
+			scaffold_h_dropped = raw_atoms - (int)scaffold.atoms.size();
+			if (scaffold.atoms.empty()) {
+				std::cerr << "ERROR: scaffold has no heavy atoms after removing hydrogens ("
+				          << opt.scaffold_mol2 << ").\n";
+				return 1;
+			}
 			query = query_graph_from_mol2(scaffold);
 			std::ostringstream sd;
-			sd << opt.scaffold_mol2 << " (" << scaffold.atoms.size() << " atoms)";
+			sd << opt.scaffold_mol2 << " (" << scaffold.atoms.size() << " heavy atoms";
+			if (scaffold_h_dropped > 0)
+				sd << ", " << scaffold_h_dropped << " H ignored";
+			sd << ")";
 			scaffold_desc = sd.str();
 			mode = opt.strict_bonds ? MATCH_STRICT_BONDS : MATCH_ELEMENT_CONNECTIVITY;
+		}
+
+		// Emitted on a failed match to help the user diagnose (heavy-atom-only matching,
+		// explicit-H notes, and how many scaffold atoms mapped partially).
+		std::string match_hint;
+		{
+			std::ostringstream h;
+			if (scaffold_h_dropped > 0)
+				h << "  note: " << scaffold_h_dropped
+				  << " explicit H in the scaffold were ignored (matching is heavy-atom only).\n";
+			if (ref_h > 0 || analog_h > 0)
+				h << "  note: the ligands carry explicit H (reference " << ref_h << ", analog "
+				  << analog_h << "); these are ignored -- matching is heavy-atom only.\n";
+			match_hint = h.str();
 		}
 
 		std::cout << "prepare_tether:\n";
@@ -73,6 +144,9 @@ int run_prepare_tether(const prepare_tether_options& opt) {
 		std::vector<std::vector<int> > matchesA = find_subgraph_matches(query, ref, mode);
 		if (matchesA.empty()) {
 			std::cerr << "ERROR: scaffold not found in reference ligand (" << opt.ref_file << ").\n";
+			std::cerr << match_hint;
+			std::cerr << "  partial match: " << max_partial_match(query, ref, mode) << " of "
+			          << query.atoms.size() << " scaffold atoms mapped.\n";
 			return 1;
 		}
 		if (matchesA.size() > 1)
@@ -85,6 +159,9 @@ int run_prepare_tether(const prepare_tether_options& opt) {
 		std::vector<std::vector<int> > matchesB = find_subgraph_matches(query, analog, mode);
 		if (matchesB.empty()) {
 			std::cerr << "ERROR: scaffold not found in analog ligand (" << opt.analog_file << ").\n";
+			std::cerr << match_hint;
+			std::cerr << "  partial match: " << max_partial_match(query, analog, mode) << " of "
+			          << query.atoms.size() << " scaffold atoms mapped.\n";
 			return 1;
 		}
 

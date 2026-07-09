@@ -156,6 +156,35 @@ static std::vector<int> connected_match_order(const query_graph& q) {
 	return order;
 }
 
+// Can query atom `qa` map to target atom `ta` given the assignments so far? Shared
+// by the full matcher and the partial-match diagnostic so their semantics cannot drift.
+static bool feasible_assignment(const query_graph& q, const mol2_molecule& t, match_mode mode,
+                                const target_props& props, const std::vector<int>& mapping,
+                                const std::vector<char>& used_target, int qa, int ta) {
+	if (used_target[ta])
+		return false;
+	if (!atom_matches(q.atoms[qa], ta, t, props))
+		return false;
+	// Every already-mapped query neighbor must be bonded to `ta` in the target.
+	for (sz e = 0; e < q.adj[qa].size(); ++e) {
+		int qn = q.adj[qa][e].first;
+		if (mapping[qn] < 0)
+			continue;
+		int tb = t.bond_between(ta, mapping[qn]);
+		if (tb < 0)
+			return false;
+		const query_bond& qb = q.bonds[q.adj[qa][e].second];
+		if (qb.pred != BOND_PRED_NONE) {
+			if (!bond_pred_matches(qb.pred, t.bonds[tb]))
+				return false;
+		} else if (mode == MATCH_STRICT_BONDS &&
+		           !bond_compatible_strict(qb, t.bonds[tb])) {
+			return false;
+		}
+	}
+	return true;
+}
+
 namespace {
 	struct matcher {
 		const query_graph& q;
@@ -174,32 +203,6 @@ namespace {
 			: q(q_), t(t_), mode(mode_), props(props_), order(order_), mapping(mapping_),
 			  used_target(used_target_), results(results_) {}
 
-		// Can query atom `qa` map to target atom `ta` given the assignments so far?
-		bool feasible(int qa, int ta) const {
-			if (used_target[ta])
-				return false;
-			if (!atom_matches(q.atoms[qa], ta, t, props))
-				return false;
-			// Every already-mapped query neighbor must be bonded to `ta` in the target.
-			for (sz e = 0; e < q.adj[qa].size(); ++e) {
-				int qn = q.adj[qa][e].first;
-				if (mapping[qn] < 0)
-					continue;
-				int tb = t.bond_between(ta, mapping[qn]);
-				if (tb < 0)
-					return false;
-				const query_bond& qb = q.bonds[q.adj[qa][e].second];
-				if (qb.pred != BOND_PRED_NONE) {
-					if (!bond_pred_matches(qb.pred, t.bonds[tb]))
-						return false;
-				} else if (mode == MATCH_STRICT_BONDS &&
-				           !bond_compatible_strict(qb, t.bonds[tb])) {
-					return false;
-				}
-			}
-			return true;
-		}
-
 		void recurse(sz depth) {
 			if (depth == order.size()) {
 				results.push_back(mapping);
@@ -207,13 +210,52 @@ namespace {
 			}
 			int qa = order[depth];
 			for (sz ta = 0; ta < t.atoms.size(); ++ta) {
-				if (!feasible(qa, (int)ta))
+				if (!feasible_assignment(q, t, mode, props, mapping, used_target, qa, (int)ta))
 					continue;
 				mapping[qa] = (int)ta;
 				used_target[ta] = 1;
 				recurse(depth + 1);
 				mapping[qa] = -1;
 				used_target[ta] = 0;
+			}
+		}
+	};
+
+	// Bounded DFS recording the deepest consistently-mapped prefix of `order`.
+	struct partial_searcher {
+		const query_graph& q;
+		const mol2_molecule& t;
+		match_mode mode;
+		const target_props& props;
+		const std::vector<int>& order;
+		std::vector<int>& mapping;
+		std::vector<char>& used_target;
+		sz best;
+		long nodes;
+		long cap;
+
+		partial_searcher(const query_graph& q_, const mol2_molecule& t_, match_mode mode_,
+		                 const target_props& props_, const std::vector<int>& order_,
+		                 std::vector<int>& mapping_, std::vector<char>& used_target_)
+			: q(q_), t(t_), mode(mode_), props(props_), order(order_), mapping(mapping_),
+			  used_target(used_target_), best(0), nodes(0), cap(2000000) {}
+
+		void recurse(sz depth) {
+			if (depth > best) best = depth;
+			if (depth == order.size() || nodes > cap)
+				return;
+			int qa = order[depth];
+			for (sz ta = 0; ta < t.atoms.size(); ++ta) {
+				if (!feasible_assignment(q, t, mode, props, mapping, used_target, qa, (int)ta))
+					continue;
+				++nodes;
+				mapping[qa] = (int)ta;
+				used_target[ta] = 1;
+				recurse(depth + 1);
+				mapping[qa] = -1;
+				used_target[ta] = 0;
+				if (nodes > cap)
+					return;
 			}
 		}
 	};
@@ -234,4 +276,17 @@ std::vector<std::vector<int> > find_subgraph_matches(const query_graph& q,
 	matcher m(q, target, mode, props, order, mapping, used_target, results);
 	m.recurse(0);
 	return results;
+}
+
+sz max_partial_match(const query_graph& q, const mol2_molecule& target, match_mode mode) {
+	if (q.atoms.empty())
+		return 0;
+	target_props props = compute_target_props(target);
+	std::vector<int> order = connected_match_order(q);
+	std::vector<int> mapping(q.atoms.size(), -1);
+	std::vector<char> used_target(target.atoms.size(), 0);
+
+	partial_searcher ps(q, target, mode, props, order, mapping, used_target);
+	ps.recurse(0);
+	return ps.best;
 }

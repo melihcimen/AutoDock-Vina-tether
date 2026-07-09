@@ -84,4 +84,10 @@ std::vector<std::vector<int> > find_subgraph_matches(const query_graph& q,
                                                      const mol2_molecule& target,
                                                      match_mode mode);
 
+// Diagnostic for a failed match: the largest number of query atoms (as a connected
+// prefix of the match order) that can be simultaneously, consistently mapped into
+// the target. Equals q.atoms.size() iff a full match exists. Bounded search, so it
+// is cheap even when no full match is possible.
+sz max_partial_match(const query_graph& q, const mol2_molecule& target, match_mode mode);
+
 #endif
