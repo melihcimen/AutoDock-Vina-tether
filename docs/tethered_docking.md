@@ -67,8 +67,36 @@ bond order and aromatic flags to agree. mol2 input is required (PDBQT lacks the
 chemical graph and is rejected). Reference coordinates are consumed unchanged by
 `--tether_reference`, whose own coordinate→index resolution is described below.
 
-> SMARTS scaffolds (`--scaffold_smarts`) are planned (Stage 2); for now use
-> `--scaffold_mol2`.
+### Specifying the scaffold as SMARTS (`--scaffold_smarts`)
+
+Instead of a mol2 fragment, the scaffold can be given as a **SMARTS** pattern
+(mutually exclusive with `--scaffold_mol2`). A restricted SMARTS dialect compiles
+into the same query graph the mol2 path uses, so matching, symmetry handling, and
+the lowest-RMSD selection are identical:
+
+```bash
+vina --prepare_tether --ref reference.mol2 --analog analog.mol2 \
+     --scaffold_smarts 'c1cc(cnc1)-c2ccncn2' \
+     --out_ligand analog_aligned.mol2 --out_ref ref.txt
+```
+
+**Supported subset:**
+
+| Category | Supported |
+|---|---|
+| Aliphatic atoms | `C N O S P F Cl Br I` (element **and aliphatic**) |
+| Aromatic atoms | `c n o s` (element **and aromatic**) |
+| Any atom | `*` |
+| Bracket atoms | `[#6]` (by atomic number), `[n]`, `[nH]`, `[R]`/`[r]` (ring), `[N+]`, `[O-]` |
+| Bonds | `-` single, `=` double, `#` triple, `:` aromatic, `~` any, default = single-or-aromatic |
+| Structure | branches `( )`, ring-closure digits including two-digit `%nn` |
+
+**Out of scope** (parse error with a clear message): recursive SMARTS `$(...)`,
+logical operators `, ; & !`, atom maps `[C:1]`, reaction `>>`, and H-count specs
+other than `[nH]`. Ring/aromatic primitives use ring perception (SSSR-style cycle
+detection) on the target plus the mol2's own aromaticity. `[nH]`'s H count is parsed
+but not enforced (heavy-atom mol2 targets carry no reliable H perception), so it
+matches like `[n]`.
 
 ## Coordinate-reference tethering (`--tether_reference`)
 

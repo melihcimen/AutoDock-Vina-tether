@@ -19,16 +19,49 @@
 //     Kekule/aromatic mismatch problems.
 // It is a monomorphism, not an induced-subgraph match: the target may have extra
 // bonds among mapped atoms.
+//
+// Stage 2 (SMARTS) enriches the query with per-atom aromaticity / ring / charge
+// predicates and per-bond predicates. The mol2 path (query_graph_from_mol2) leaves
+// all of these at their "don't care" defaults, so its matching results are
+// unchanged. The VF2 algorithm itself is reused as-is; only predicate evaluation
+// grew richer.
+
+// Per-atom aromaticity requirement.
+enum atom_arom { AROM_ANY, AROM_ALIPHATIC, AROM_AROMATIC };
+// Per-atom ring-membership requirement ([R]/[r] -> RING_REQUIRED).
+enum atom_ring { RING_ANY, RING_REQUIRED };
 
 struct query_atom {
-	std::string element; // element to match; "*" or "" means "any element"
+	std::string element;          // element to match; "*" or "" means "any element"
+	atom_arom   arom;             // aromaticity requirement (default: any)
+	atom_ring   ring;             // ring-membership requirement (default: any)
+	bool        charge_set;       // whether a formal charge is required
+	int         charge;           // required formal charge (only if charge_set)
+	int         hcount;           // parsed H count for [nH]; -1 = unspecified (see note)
+
+	query_atom() : arom(AROM_ANY), ring(RING_ANY), charge_set(false), charge(0), hcount(-1) {}
+};
+
+// Per-bond predicate. BOND_PRED_NONE means "fall back to the match_mode" (used by
+// the mol2 path); the rest are SMARTS bond primitives.
+enum bond_pred {
+	BOND_PRED_NONE,            // no explicit predicate: obey match_mode
+	BPRED_ANY,                 // ~   any bond
+	BPRED_SINGLE,              // -   single
+	BPRED_DOUBLE,              // =   double
+	BPRED_TRIPLE,              // #   triple
+	BPRED_AROMATIC,            // :   aromatic
+	BPRED_SINGLE_OR_AROMATIC   // default SMARTS bond: single OR aromatic
 };
 
 struct query_bond {
-	int  a;        // 0-based query atom index (endpoint 1)
-	int  b;        // 0-based query atom index (endpoint 2)
-	int  order;    // bond order (only consulted in MATCH_STRICT_BONDS)
-	bool aromatic; // aromatic flag (only consulted in MATCH_STRICT_BONDS)
+	int       a;         // 0-based query atom index (endpoint 1)
+	int       b;         // 0-based query atom index (endpoint 2)
+	int       order;     // bond order (only consulted in MATCH_STRICT_BONDS)
+	bool      aromatic;  // aromatic flag (only consulted in MATCH_STRICT_BONDS)
+	bond_pred pred;      // SMARTS per-bond predicate; NONE = obey match_mode
+
+	query_bond() : a(0), b(0), order(0), aromatic(false), pred(BOND_PRED_NONE) {}
 };
 
 struct query_graph {

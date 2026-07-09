@@ -2,11 +2,13 @@
 
 #include "mol2.h"
 #include "subgraph_match.h"
+#include "smarts.h"
 #include "kabsch.h"
 
 #include <iostream>
 #include <fstream>
 #include <iomanip>
+#include <sstream>
 #include <stdexcept>
 
 // Collects the scaffold atom coordinates of `mol` in query-atom order, given a match.
@@ -35,26 +37,37 @@ int run_prepare_tether(const prepare_tether_options& opt) {
 			std::cerr << "ERROR: specify exactly one of --scaffold_mol2 or --scaffold_smarts.\n";
 			return 1;
 		}
-		if (have_smarts) {
-			std::cerr << "ERROR: --scaffold_smarts is not implemented yet (Stage 2). "
-			             "Use --scaffold_mol2 for now.\n";
-			return 1;
-		}
 
 		// --- Read molecules ---
 		mol2_molecule ref      = read_mol2(opt.ref_file);
 		mol2_molecule analog   = read_mol2(opt.analog_file);
-		mol2_molecule scaffold = read_mol2(opt.scaffold_mol2);
-		query_graph   query    = query_graph_from_mol2(scaffold);
 
-		match_mode mode = opt.strict_bonds ? MATCH_STRICT_BONDS : MATCH_ELEMENT_CONNECTIVITY;
+		// --- Build the scaffold query, either from a mol2 fragment or a SMARTS ---
+		query_graph query;
+		std::string scaffold_desc;
+		match_mode  mode;
+		if (have_smarts) {
+			// A SMARTS carries its own per-atom/bond predicates; the mol2 mode flags
+			// (element-connectivity vs strict) do not apply, so match in default mode.
+			query = parse_smarts(opt.scaffold_smarts);
+			scaffold_desc = "SMARTS \"" + opt.scaffold_smarts + "\"";
+			mode = MATCH_ELEMENT_CONNECTIVITY;
+		} else {
+			mol2_molecule scaffold = read_mol2(opt.scaffold_mol2);
+			query = query_graph_from_mol2(scaffold);
+			std::ostringstream sd;
+			sd << opt.scaffold_mol2 << " (" << scaffold.atoms.size() << " atoms)";
+			scaffold_desc = sd.str();
+			mode = opt.strict_bonds ? MATCH_STRICT_BONDS : MATCH_ELEMENT_CONNECTIVITY;
+		}
 
 		std::cout << "prepare_tether:\n";
 		std::cout << "  reference : " << opt.ref_file << " (" << ref.atoms.size() << " atoms)\n";
 		std::cout << "  analog    : " << opt.analog_file << " (" << analog.atoms.size() << " atoms)\n";
-		std::cout << "  scaffold  : " << opt.scaffold_mol2 << " (" << scaffold.atoms.size() << " atoms)\n";
-		std::cout << "  matching  : " << (opt.strict_bonds ? "element + strict bond order/aromatic"
-		                                                   : "element + connectivity (default)") << "\n";
+		std::cout << "  scaffold  : " << scaffold_desc << " (" << query.atoms.size() << " query atoms)\n";
+		std::cout << "  matching  : " << (have_smarts ? "SMARTS predicates (element/aromatic/ring/charge + bond)"
+		                                 : opt.strict_bonds ? "element + strict bond order/aromatic"
+		                                                    : "element + connectivity (default)") << "\n";
 
 		// --- Match scaffold in the reference (A) ---
 		std::vector<std::vector<int> > matchesA = find_subgraph_matches(query, ref, mode);

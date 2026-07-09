@@ -42,6 +42,90 @@ static bool bond_compatible_strict(const query_bond& qb, const mol2_bond& tb) {
 	return qb.order == tb.order;
 }
 
+// Whether a SMARTS bond predicate matches the mapped target bond. A target "am"
+// (amide) bond has order 1 and is not aromatic, so it counts as single. An "ar"
+// bond has aromatic == true.
+static bool bond_pred_matches(bond_pred pr, const mol2_bond& tb) {
+	switch (pr) {
+		case BPRED_ANY:                 return true;
+		case BPRED_SINGLE:              return !tb.aromatic && tb.order == 1;
+		case BPRED_DOUBLE:              return !tb.aromatic && tb.order == 2;
+		case BPRED_TRIPLE:              return !tb.aromatic && tb.order == 3;
+		case BPRED_AROMATIC:            return tb.aromatic;
+		case BPRED_SINGLE_OR_AROMATIC:  return tb.aromatic || tb.order == 1;
+		default:                        return true; // BOND_PRED_NONE: existence already checked
+	}
+}
+
+// Precomputed per-atom properties of the TARGET, needed only by SMARTS predicates
+// (aromatic-flag, ring-membership, formal charge). Computed once per match call.
+struct target_props {
+	std::vector<char> aromatic; // atom lies in an aromatic bond or has a ".ar" Sybyl type
+	std::vector<char> in_ring;  // atom is incident to a ring (non-bridge) bond
+	std::vector<int>  charge;   // formal charge (mol2 rarely encodes it; defaults to 0)
+};
+
+// Ring perception (SSSR-style, sufficient for the [R]/[r] "in a ring" predicate):
+// a bond lies in a cycle iff its endpoints stay connected after the bond is removed.
+// An atom is "in a ring" iff any incident bond lies in a cycle. Molecules here are
+// small, so the per-bond connectivity test is inexpensive.
+static bool bond_in_cycle(const mol2_molecule& m, int bond_index) {
+	const mol2_bond& rb = m.bonds[bond_index];
+	std::vector<char> seen(m.atoms.size(), 0);
+	std::queue<int> bfs;
+	bfs.push(rb.a);
+	seen[rb.a] = 1;
+	while (!bfs.empty()) {
+		int u = bfs.front();
+		bfs.pop();
+		if (u == rb.b)
+			return true; // reached the other endpoint without using the removed bond
+		for (sz e = 0; e < m.adj[u].size(); ++e) {
+			if (m.adj[u][e].second == bond_index)
+				continue; // skip the removed bond
+			int v = m.adj[u][e].first;
+			if (!seen[v]) { seen[v] = 1; bfs.push(v); }
+		}
+	}
+	return false;
+}
+
+static target_props compute_target_props(const mol2_molecule& t) {
+	target_props p;
+	p.aromatic.assign(t.atoms.size(), 0);
+	p.in_ring.assign(t.atoms.size(), 0);
+	p.charge.assign(t.atoms.size(), 0);
+
+	for (sz i = 0; i < t.atoms.size(); ++i)
+		if (t.atoms[i].sybyl.find(".ar") != std::string::npos)
+			p.aromatic[i] = 1;
+
+	for (sz bi = 0; bi < t.bonds.size(); ++bi) {
+		const mol2_bond& b = t.bonds[bi];
+		if (b.aromatic) { p.aromatic[b.a] = 1; p.aromatic[b.b] = 1; }
+		if (bond_in_cycle(t, (int)bi)) { p.in_ring[b.a] = 1; p.in_ring[b.b] = 1; }
+	}
+	return p;
+}
+
+// Whether a query atom's predicates are satisfied by target atom `ta`.
+static bool atom_matches(const query_atom& qa, int ta, const mol2_molecule& t,
+                         const target_props& p) {
+	if (!element_matches(qa.element, t.atoms[ta].element))
+		return false;
+	if (qa.arom == AROM_AROMATIC && !p.aromatic[ta])
+		return false;
+	if (qa.arom == AROM_ALIPHATIC && p.aromatic[ta])
+		return false;
+	if (qa.ring == RING_REQUIRED && !p.in_ring[ta])
+		return false;
+	if (qa.charge_set && p.charge[ta] != qa.charge)
+		return false;
+	// Note: qa.hcount ([nH]) is parsed but not enforced here -- reliable H-count
+	// perception is unavailable from a heavy-atom mol2 target, so [nH] matches like [n].
+	return true;
+}
+
 // Orders query atoms so that (within each connected component) every atom after the
 // first has at least one earlier neighbor. This makes candidate pruning effective:
 // a new atom's bonds to already-mapped atoms constrain it immediately.
@@ -77,22 +161,24 @@ namespace {
 		const query_graph& q;
 		const mol2_molecule& t;
 		match_mode mode;
+		const target_props& props;
 		const std::vector<int>& order;
 		std::vector<int>& mapping;      // query atom -> target atom (-1 = unassigned)
 		std::vector<char>& used_target; // target atom already used?
 		std::vector<std::vector<int> >& results;
 
 		matcher(const query_graph& q_, const mol2_molecule& t_, match_mode mode_,
-		        const std::vector<int>& order_, std::vector<int>& mapping_,
-		        std::vector<char>& used_target_, std::vector<std::vector<int> >& results_)
-			: q(q_), t(t_), mode(mode_), order(order_), mapping(mapping_),
+		        const target_props& props_, const std::vector<int>& order_,
+		        std::vector<int>& mapping_, std::vector<char>& used_target_,
+		        std::vector<std::vector<int> >& results_)
+			: q(q_), t(t_), mode(mode_), props(props_), order(order_), mapping(mapping_),
 			  used_target(used_target_), results(results_) {}
 
 		// Can query atom `qa` map to target atom `ta` given the assignments so far?
 		bool feasible(int qa, int ta) const {
 			if (used_target[ta])
 				return false;
-			if (!element_matches(q.atoms[qa].element, t.atoms[ta].element))
+			if (!atom_matches(q.atoms[qa], ta, t, props))
 				return false;
 			// Every already-mapped query neighbor must be bonded to `ta` in the target.
 			for (sz e = 0; e < q.adj[qa].size(); ++e) {
@@ -102,9 +188,14 @@ namespace {
 				int tb = t.bond_between(ta, mapping[qn]);
 				if (tb < 0)
 					return false;
-				if (mode == MATCH_STRICT_BONDS &&
-				    !bond_compatible_strict(q.bonds[q.adj[qa][e].second], t.bonds[tb]))
+				const query_bond& qb = q.bonds[q.adj[qa][e].second];
+				if (qb.pred != BOND_PRED_NONE) {
+					if (!bond_pred_matches(qb.pred, t.bonds[tb]))
+						return false;
+				} else if (mode == MATCH_STRICT_BONDS &&
+				           !bond_compatible_strict(qb, t.bonds[tb])) {
 					return false;
+				}
 			}
 			return true;
 		}
@@ -135,11 +226,12 @@ std::vector<std::vector<int> > find_subgraph_matches(const query_graph& q,
 	if (q.atoms.empty())
 		return results;
 
+	target_props props = compute_target_props(target);
 	std::vector<int> order = connected_match_order(q);
 	std::vector<int> mapping(q.atoms.size(), -1);
 	std::vector<char> used_target(target.atoms.size(), 0);
 
-	matcher m(q, target, mode, order, mapping, used_target, results);
+	matcher m(q, target, mode, props, order, mapping, used_target, results);
 	m.recurse(0);
 	return results;
 }
