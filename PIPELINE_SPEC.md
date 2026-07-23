@@ -33,9 +33,12 @@ vina --cluster_ligands --database <db.mol2> --out_clusters clusters.txt \
 Either (a) supply a known reference pose for a cluster member, or (b) derive one by docking. At database
 scale there is no crystal, so (b) is the real case, and **template quality gates the whole cluster** —
 the tether transfers the template's pose to every analog, so success ≈ (one template within ~2 Å).
-- A single blind dock of one representative is a coin-flip, and best-affinity picking is unreliable (a
-  wrong pose can score best). Blind-dock a **handful** of members and take a correctly-scoring pose;
-  across a congeneric set several usually dock correctly even when the first representative does not.
+- A single blind dock of one representative is a coin-flip, and **best-affinity picking is unreliable**
+  (a wrong pose can score best). Blind-dock a **handful** (K≈3–5) of members; for each candidate,
+  `--prepare_batch` the others over the rigid core and take the **median scaffold-alignment RMSD** — pick
+  the candidate with the **lowest** median (a good pose the series aligns onto tightly, < ~0.3 Å). This
+  engine-computable rule picks the correct template where best-affinity fails. A template within ~1.2 Å
+  (residual < ~0.3 Å) then transfers to 78–100% of the cluster; beyond ~2 Å the tether won't resolve.
 - Round-trip the chosen docked pose to a clean mol2 for STEP 3 (see STEP 4, `mk_export`).
 
 ### STEP 3 — batch scaffold alignment (NEW `--prepare_tether --prepare_batch`, C++)
@@ -48,12 +51,14 @@ vina --prepare_tether --prepare_batch --ref <template.mol2> --analogs <members.m
   per-member match/align failure is recorded and skipped — the batch never aborts. One `vina`
   invocation for the whole cluster. (`--prepare_batch` is named to avoid colliding with the existing
   docking `--batch` option; the scaffold can be the `--core_dir` mol2 emitted by STEP 1.)
-- **Prefer a RIGID sub-core scaffold.** A full Bemis-Murcko core can include flexible linkers (e.g. a
-  cyclohexylmethyl-oxy). A docked template's linker conformation differs from the analogs', so aligning
-  over the full core leaves a ~1 Å residual that trips `--tether_reference` resolution. Restricting the
-  scaffold to the **aromatic ring system** (drop `C.3`/`O.3` linker atoms) cuts the residual to ~0.15 Å
-  and resolves at the default 0.3 Å. On cdk2 this took the realistic (docked-template) arm from 0/9 to
-  7/9. (`--tether_resolve_tol` also exposes the resolution radius, default 0.3 Å = unchanged.)
+- **Use the RIGID sub-core scaffold (`--rigid_core`).** A full Bemis-Murcko core can include flexible
+  linkers (e.g. a cyclohexylmethyl-oxy). A docked template's linker conformation differs from the
+  analogs', so aligning over the full core leaves a ~1 Å residual that trips `--tether_reference`
+  resolution. `vina --cluster_ligands --rigid_core --core_dir cores/` emits
+  `cluster_<id>_rigidcore.mol2` (largest connected aromatic/sp2 component, sp3 linkers dropped); pass it
+  as `--scaffold_mol2`. On cdk2 the residual drops 0.97 → 0.15 Å, resolves at the default 0.3 Å, and the
+  realistic arm goes 0/9 → 7/9. (`--tether_resolve_tol`, default 0.3 Å, also exposes the radius.) When a
+  cluster's core has no flexible linker the rigid core equals the full core (a no-op, recorded).
 
 ### STEP 4 — ligand prep (user, the ONE Meeko exception)
 ```
@@ -90,6 +95,15 @@ vina --receptor rec.pdbqt --ligand <dir>/<id>.pdbqt --tether_reference <dir>/<id
 `--screen` replaces the earlier shell-`for`-loop as the engine-native batch dock method — no Python,
 no shell orchestration. Grid-reuse is throughput-neutral on CPU (Monte-Carlo search dominates) but is
 the real win on GPU, whose native `--ligand_directory` screening already amortizes grid + kernel setup.
+
+**Tethered GPU screen (CUDA):** the same tethered screen on GPU pairs by stem via `--ref_dir`:
+```
+Vina-GPU-2-1-CUDA --receptor rec.pdbqt --ligand_directory <dir> --ref_dir <dir> \
+     --output_directory <docked/> --center_x .. [box] --tether_k 10 --tether_tol 0.5 --rilc_bfgs 0
+```
+Each ligand's tether resolves against its own input pose and rides that model's device tether table.
+Validated equal to the CPU `--screen` tethered result within float noise; tethered throughput ≈ 1.8
+s/lig at ~1.6× grid/kernel reuse (the tether adds negligible cost). OpenCL is Windows-gated.
 
 ## File formats
 - `db.mol2`: concatenated `@<TRIPOS>MOLECULE` blocks; each molecule's `mol_name` line is its id.
