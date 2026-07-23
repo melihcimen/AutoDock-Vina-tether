@@ -175,10 +175,13 @@ public:
 	void add_tether(int atom, double x, double y, double z, double k, double tol);
 	// Coordinate-based scaffold tethering: resolve each reference atom to the
 	// nearest movable ligand atom by INPUT coordinate, then add a position
-	// tether. Aborts (throws) on an unmatched (>0.3 A) or ambiguous
+	// tether. Aborts (throws) on an unmatched (nearest > resolve_tol) or ambiguous
 	// (second-nearest within 0.5 A) reference atom. global_tol applies to any
-	// reference atom whose per-atom tol was omitted.
-	void add_tethers_from_reference(const std::vector<tether_reference_atom>& refs, double k, double global_tol);
+	// reference atom whose per-atom tol was omitted. resolve_tol (default 0.3 A)
+	// is the coordinate-resolution radius; leaving it at 0.3 keeps existing
+	// behavior byte-identical.
+	void add_tethers_from_reference(const std::vector<tether_reference_atom>& refs, double k,
+	                                double global_tol, double resolve_tol = 0.3);
 	void clear_tethers();
 	// Dihedral tether: ref and tol in RADIANS, k in kcal/mol/rad^2. torsion_index
 	// is 0-based into the primary ligand's torsions (DFS/BRANCH order).

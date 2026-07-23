@@ -30,9 +30,13 @@ vina --cluster_ligands --database <db.mol2> --out_clusters clusters.txt \
   Lowering `--sim` trades purity for consolidation of near-scaffolds (see VS_PIPELINE_RESULTS.md).
 
 ### STEP 2 — pick a template per cluster (user)
-Either (a) supply a known reference pose for a cluster member, or (b) blind-dock one representative
-member with plain `vina` and use its best pose as the template. Both are documented; nothing here is a
-script.
+Either (a) supply a known reference pose for a cluster member, or (b) derive one by docking. At database
+scale there is no crystal, so (b) is the real case, and **template quality gates the whole cluster** —
+the tether transfers the template's pose to every analog, so success ≈ (one template within ~2 Å).
+- A single blind dock of one representative is a coin-flip, and best-affinity picking is unreliable (a
+  wrong pose can score best). Blind-dock a **handful** of members and take a correctly-scoring pose;
+  across a congeneric set several usually dock correctly even when the first representative does not.
+- Round-trip the chosen docked pose to a clean mol2 for STEP 3 (see STEP 4, `mk_export`).
 
 ### STEP 3 — batch scaffold alignment (NEW `--prepare_tether --prepare_batch`, C++)
 ```
@@ -44,13 +48,25 @@ vina --prepare_tether --prepare_batch --ref <template.mol2> --analogs <members.m
   per-member match/align failure is recorded and skipped — the batch never aborts. One `vina`
   invocation for the whole cluster. (`--prepare_batch` is named to avoid colliding with the existing
   docking `--batch` option; the scaffold can be the `--core_dir` mol2 emitted by STEP 1.)
+- **Prefer a RIGID sub-core scaffold.** A full Bemis-Murcko core can include flexible linkers (e.g. a
+  cyclohexylmethyl-oxy). A docked template's linker conformation differs from the analogs', so aligning
+  over the full core leaves a ~1 Å residual that trips `--tether_reference` resolution. Restricting the
+  scaffold to the **aromatic ring system** (drop `C.3`/`O.3` linker atoms) cuts the residual to ~0.15 Å
+  and resolves at the default 0.3 Å. On cdk2 this took the realistic (docked-template) arm from 0/9 to
+  7/9. (`--tether_resolve_tol` also exposes the resolution radius, default 0.3 Å = unchanged.)
 
 ### STEP 4 — ligand prep (user, the ONE Meeko exception)
 ```
-mk_prepare_ligand.py -i <dir>/<id>.mol2 -o <dir>/<id>.pdbqt      # Meeko, per member, OUTSIDE vina
+mk_prepare_ligand.py -i <dir>/<id>.sdf -o <dir>/<id>.pdbqt       # Meeko, per member, OUTSIDE vina
 ```
-The engine emits mol2; the user converts to pdbqt with Meeko (or any tool) and feeds pdbqt back to
-vina. This is the only Python in the whole workflow and it is not part of the pipeline.
+The engine emits mol2; the user converts to pdbqt with Meeko and feeds pdbqt back to vina. This is the
+only Python in the whole workflow and it is not part of the pipeline.
+- **Prep from SDF, not the `ar`-bond mol2.** Meeko (RDKit) cannot kekulize the aromatic-bond mol2 that
+  `--prepare_batch` emits; prep each ligand from its **SDF** (explicit Kekulé bonds). obabel is a valid
+  fallback (it preserves heavy-atom geometry to 0.0005 Å — identical to Meeko).
+- **Template pose → clean mol2 (STEP 2→3):** when the template comes from docking, round-trip its pose
+  with `mk_export.py -s tmpl.sdf docked.pdbqt` then `obabel tmpl.sdf -O tmpl.mol2` — Meeko carries the
+  bond template, so the mol2 has correct connectivity (a bondless-pdbqt→mol2 perception does not).
 
 ### STEP 5 — tethered screen of the whole cluster (NEW `--screen`, C++)
 ```

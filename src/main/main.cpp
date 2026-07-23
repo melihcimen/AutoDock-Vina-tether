@@ -150,6 +150,7 @@ Thank you!\n";
 		double tether_x = 0, tether_y = 0, tether_z = 0;
 		double tether_k = 5.0;     // default force constant
 		double tether_tol = 0.5;   // default (global) tolerance (Angstrom)
+		double tether_resolve_tol = 0.3; // coordinate-resolution radius for --tether_reference (default 0.3 = unchanged)
 		std::string tether_file;   // path to multi-atom tether file; empty = not used
 		std::string tether_reference; // path to coordinate reference file (indices resolved internally); empty = not used
 		// dihedral (torsion-angle) tethering
@@ -309,6 +310,7 @@ Thank you!\n";
 			("dihedral_tether_file", value<std::string>(&dihedral_tether_file), "file with dihedral (torsion-angle) tethers, one per line: 'torsion_index ref [tol]' with angles in DEGREES (# comments allowed). ref=0 holds a torsion at the input-pose conformation. Uses --dihedral_tether_k as the global force constant and --dihedral_tether_tol when a line omits tol.")
 			("dihedral_tether_k", value<double>(&dihedral_tether_k)->default_value(5.0), "dihedral tether force constant (kcal/mol/rad^2)")
 			("dihedral_tether_tol", value<double>(&dihedral_tether_tol)->default_value(10.0), "dihedral tether tolerance (degrees); no penalty within this angular deviation")
+			("tether_resolve_tol", value<double>(&tether_resolve_tol)->default_value(0.3), "[--tether_reference] coordinate-resolution radius (Angstrom): a reference atom must have an input-ligand atom within this distance to resolve. Default 0.3 (unchanged). Raise it if the input pose is slightly perturbed relative to the reference (e.g. re-perceived geometry).")
 		;
 		options_description prepare("Scaffold tether preparation (non-docking)");
 		prepare.add_options()
@@ -576,7 +578,7 @@ Thank you!\n";
 			// lines, and struct build all handled inside Vina).
 			if (has_tether_reference) {
 				std::vector<tether_reference_atom> refs = read_tether_reference_file(tether_reference);
-				v.add_tethers_from_reference(refs, tether_k, tether_tol);
+				v.add_tethers_from_reference(refs, tether_k, tether_tol, tether_resolve_tol);
 			}
 
 			// Multi-atom tether file (rDock-style scaffold tethering)
@@ -772,7 +774,7 @@ Thank you!\n";
 					if (boost::filesystem::exists(ref)) {
 						try {
 							std::vector<tether_reference_atom> refs = read_tether_reference_file(ref);
-							v.add_tethers_from_reference(refs, tether_k, tether_tol);
+							v.add_tethers_from_reference(refs, tether_k, tether_tol, tether_resolve_tol);
 							teth = true;
 						} catch (const std::exception& e) {
 							std::cerr << "  [skip] " << stem << " tether resolve failed: " << e.what() << "\n";

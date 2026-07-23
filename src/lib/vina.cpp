@@ -810,7 +810,7 @@ void Vina::add_tether(int atom, double x, double y, double z, double k, double t
 }
 
 void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& refs,
-                                      double k, double global_tol) {
+                                      double k, double global_tol, double resolve_tol) {
 	if (!m_ligand_initialized) {
 		throw vina_runtime_error("Cannot add tethers: ligand not initialized. Load the ligand first.");
 	}
@@ -832,12 +832,12 @@ void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& 
 			else if (dist < second) { second = dist; }
 		}
 
-		if (best > 0.3) {
+		if (best > resolve_tol) {
 			std::ostringstream msg;
 			msg.setf(std::ios::fixed, std::ios::floatfield);
 			msg << std::setprecision(3)
 			    << "Tether reference atom " << (r + 1) << " at (" << p[0] << ", " << p[1] << ", " << p[2]
-			    << ") has no movable ligand atom within 0.3 A (nearest is " << best << " A away).";
+			    << ") has no movable ligand atom within " << resolve_tol << " A (nearest is " << best << " A away).";
 			throw vina_runtime_error(msg.str());
 		}
 		if (second - best < 0.5) {
