@@ -31,6 +31,7 @@
 #include "utils.h"
 #include "scoring_function.h"
 #include "prepare_tether.h"
+#include "cluster.h"
 #include <unordered_map>
 #include <boost/filesystem.hpp>
 
@@ -160,6 +161,21 @@ Thank you!\n";
 		std::string pt_out_ligand;      // aligned analog output (mol2)
 		std::string pt_out_ref;         // reference-coordinate output for --tether_reference
 		bool pt_strict = false;         // require bond order/aromatic to match during scaffold matching
+
+		// --prepare_tether --batch (STEP 3 of the screening pipeline)
+		bool pt_batch = false;          // loop the alignment over a multi-mol2 of cluster members
+		std::string pt_analogs;         // multi-molecule mol2 of members to align (batch)
+		std::string pt_out_dir;         // output directory for <id>.mol2 + <id>_ref.txt (batch)
+
+		// --cluster_ligands (STEP 1 of the screening pipeline, non-docking)
+		bool cluster_ligands = false;
+		std::string cl_database;        // input multi-molecule mol2 database
+		std::string cl_out_clusters;    // output clusters.txt
+		std::string cl_core_dir;        // optional dir for per-cluster core mol2 files
+		int    cl_min_core = 3;
+		int    cl_max_core = 64;
+		double cl_sim      = 1.0;
+		bool   cl_strict   = false;
 
 		// autodock4.2 weights
 		double weight_ad4_vdw   = 0.1662;
@@ -291,6 +307,17 @@ Thank you!\n";
 			("out_ligand", value<std::string>(&pt_out_ligand), "[--prepare_tether] output path for the aligned analog (mol2)")
 			("out_ref", value<std::string>(&pt_out_ref), "[--prepare_tether] output path for the reference-coordinate file consumed by --tether_reference")
 			("scaffold_strict", bool_switch(&pt_strict), "[--prepare_tether] also require bond order/aromatic flag to match (default: element + connectivity)")
+			("prepare_batch", bool_switch(&pt_batch), "[--prepare_tether] batch mode: align every molecule in --analogs onto the --ref scaffold, writing <id>.mol2 + <id>_ref.txt into --out_dir")
+			("analogs", value<std::string>(&pt_analogs), "[--prepare_tether --batch] multi-molecule mol2 of cluster members to align")
+			("out_dir", value<std::string>(&pt_out_dir), "[--prepare_tether --batch] output directory for aligned <id>.mol2 and <id>_ref.txt (created if absent)")
+			("cluster_ligands", bool_switch(&cluster_ligands), "run the non-docking scaffold clusterer: group a multi-molecule mol2 database by shared Bemis-Murcko core (rings + linkers) and write clusters.txt. No receptor/box needed.")
+			("database", value<std::string>(&cl_database), "[--cluster_ligands] input multi-molecule Tripos mol2 (3D, explicit bonds + aromaticity)")
+			("out_clusters", value<std::string>(&cl_out_clusters), "[--cluster_ligands] output clusters file")
+			("core_dir", value<std::string>(&cl_core_dir), "[--cluster_ligands] optional directory for per-cluster core mol2 files (feed to --prepare_tether --scaffold_mol2)")
+			("min_core", value<int>(&cl_min_core)->default_value(3), "[--cluster_ligands] minimum core heavy-atom count for a ligand to be clusterable")
+			("max_core", value<int>(&cl_max_core)->default_value(64), "[--cluster_ligands] maximum core heavy-atom count")
+			("sim", value<double>(&cl_sim)->default_value(1.0), "[--cluster_ligands] minimum shared-core fraction to merge near-scaffolds; 1.0 = exact isomorphism only")
+			("cluster_strict", bool_switch(&cl_strict), "[--cluster_ligands] also require bond order/aromatic in core matching")
 		;
 		options_description config("Configuration file (optional)");
 		config.add_options()
@@ -361,7 +388,24 @@ Thank you!\n";
 			pt.out_ligand      = pt_out_ligand;
 			pt.out_ref         = pt_out_ref;
 			pt.strict_bonds    = pt_strict;
-			return run_prepare_tether(pt);
+			pt.batch           = pt_batch;
+			pt.analogs_file    = pt_analogs;
+			pt.out_dir         = pt_out_dir;
+			return pt_batch ? run_prepare_tether_batch(pt) : run_prepare_tether(pt);
+		}
+
+		// Non-docking scaffold clusterer (STEP 1 of the screening pipeline). Like
+		// --prepare_tether it needs no receptor/box, so it is dispatched here.
+		if (cluster_ligands) {
+			cluster_options cl;
+			cl.database     = cl_database;
+			cl.out_clusters = cl_out_clusters;
+			cl.core_dir     = cl_core_dir;
+			cl.min_core     = cl_min_core;
+			cl.max_core     = cl_max_core;
+			cl.sim          = cl_sim;
+			cl.strict_bonds = cl_strict;
+			return run_cluster_ligands(cl);
 		}
 
 		if (verbosity > 0) {
