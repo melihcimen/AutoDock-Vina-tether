@@ -33,6 +33,11 @@
 #include "prepare_tether.h"
 #include "cluster.h"
 #include <unordered_map>
+#include <chrono>
+#include <algorithm>
+#include <iomanip>
+#include <fstream>
+#include <sstream>
 #include <boost/filesystem.hpp>
 
 struct usage_error : public std::runtime_error {
@@ -166,6 +171,14 @@ Thank you!\n";
 		bool pt_batch = false;          // loop the alignment over a multi-mol2 of cluster members
 		std::string pt_analogs;         // multi-molecule mol2 of members to align (batch)
 		std::string pt_out_dir;         // output directory for <id>.mol2 + <id>_ref.txt (batch)
+
+		// --screen (STEP 5 of the pipeline): grid built ONCE, dock a directory of ligands,
+		// pairing each with an optional per-ligand tether reference.
+		bool screen = false;
+		std::string scr_ligand_dir;   // directory of *.pdbqt ligands to dock
+		std::string scr_ref_dir;      // directory of <stem>_ref.txt tether references (optional)
+		std::string scr_dihedral_dir; // directory of <stem>.txt dihedral tethers (optional)
+		std::string scr_out_table;    // results CSV path
 
 		// --cluster_ligands (STEP 1 of the screening pipeline, non-docking)
 		bool cluster_ligands = false;
@@ -318,6 +331,11 @@ Thank you!\n";
 			("max_core", value<int>(&cl_max_core)->default_value(64), "[--cluster_ligands] maximum core heavy-atom count")
 			("sim", value<double>(&cl_sim)->default_value(1.0), "[--cluster_ligands] minimum shared-core fraction to merge near-scaffolds; 1.0 = exact isomorphism only")
 			("cluster_strict", bool_switch(&cl_strict), "[--cluster_ligands] also require bond order/aromatic in core matching")
+			("screen", bool_switch(&screen), "engine-native screening: build the grid ONCE and dock every *.pdbqt in --ligand_dir, pairing each with an optional per-ligand tether. Writes <stem>_docked.pdbqt into --out_dir and a results table; resumable (skips ligands already docked).")
+			("ligand_dir", value<std::string>(&scr_ligand_dir), "[--screen] directory of ligand *.pdbqt files to dock")
+			("ref_dir", value<std::string>(&scr_ref_dir), "[--screen] directory of <stem>_ref.txt tether references (paired to ligands by filename stem; a ligand with no ref is blind-docked and flagged)")
+			("dihedral_tether_dir", value<std::string>(&scr_dihedral_dir), "[--screen] directory of <stem>.txt dihedral-tether files (optional; paired by stem)")
+			("out_table", value<std::string>(&scr_out_table), "[--screen] output results table (CSV): id, tethered, affinity, num_modes, status, seconds")
 		;
 		options_description config("Configuration file (optional)");
 		config.add_options()
@@ -436,7 +454,7 @@ Thank you!\n";
 			exit(EXIT_FAILURE);
 		}
 
-		if (!vm.count("ligand") && !vm.count("batch")) {
+		if (!vm.count("ligand") && !vm.count("batch") && !screen) {
 			std::cerr << desc_simple << "\n\nERROR: Missing ligand(s).\n";
 			exit(EXIT_FAILURE);
 		} else if (vm.count("ligand") && vm.count("batch")) {
@@ -696,6 +714,122 @@ Thank you!\n";
 			if (failed_ligand_parsing) {
 				std::cout << "Failed to parse " << failed_ligand_parsing << " ligands.\n";
 			}
+		} else if (screen) {
+			// ---- Engine-native screening: grid built ONCE, dock a directory of ligands ----
+			// Each ligand is paired by filename stem with an optional --ref_dir/<stem>_ref.txt
+			// tether (missing -> blind, flagged) and an optional --dihedral_tether_dir/<stem>.txt.
+			// Per-ligand failures are recorded and skipped; already-docked ligands are skipped
+			// (resumable). The receptor is read once and the grid maps are computed once.
+			if (scr_ligand_dir.empty() || pt_out_dir.empty()) {
+				std::cerr << "ERROR: --screen requires --ligand_dir and --out_dir.\n";
+				exit(EXIT_FAILURE);
+			}
+			if (!boost::filesystem::is_directory(scr_ligand_dir)) {
+				std::cerr << "ERROR: --ligand_dir is not a directory: " << scr_ligand_dir << "\n";
+				exit(EXIT_FAILURE);
+			}
+			// Grid once (all Vina atom types), exactly like --batch.
+			if (sf_name.compare("vina") == 0 || sf_name.compare("vinardo") == 0) {
+				if (vm.count("maps")) v.load_maps(maps);
+				else                  v.compute_vina_maps(center_x, center_y, center_z, size_x, size_y, size_z, grid_spacing);
+			}
+			boost::filesystem::create_directories(pt_out_dir);
+
+			std::vector<std::string> ligs;
+			for (boost::filesystem::directory_iterator it(scr_ligand_dir), end; it != end; ++it)
+				if (it->path().extension() == ".pdbqt")
+					ligs.push_back(it->path().string());
+			std::sort(ligs.begin(), ligs.end());   // deterministic order
+
+			std::ofstream table;
+			bool have_table = !scr_out_table.empty();
+			if (have_table) {
+				table.open(scr_out_table.c_str());
+				table << "id,tethered,affinity,num_modes,status,seconds\n";
+			}
+
+			std::cout << "screen: " << ligs.size() << " ligands; grid built once; out_dir " << pt_out_dir << "\n";
+			int n_ok = 0, n_teth = 0, n_blind = 0, n_skip = 0, n_cached = 0;
+			for (sz i = 0; i < ligs.size(); ++i) {
+				std::string stem = boost::filesystem::path(ligs[i]).stem().string();
+				std::string out = pt_out_dir + "/" + stem + "_docked.pdbqt";
+				if (boost::filesystem::exists(out)) {          // resumable
+					++n_cached;
+					if (have_table) table << stem << ",-,-,-,cached,0\n";
+					continue;
+				}
+				std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+				try {
+					v.set_ligand_from_file(ligs[i]);
+				} catch (const std::exception& e) {
+					std::cerr << "  [skip] " << stem << " parse error: " << e.what() << "\n";
+					if (have_table) table << stem << ",-,-,-,parse_error,0\n";
+					++n_skip; continue;
+				}
+				bool teth = false;
+				if (!scr_ref_dir.empty()) {
+					std::string ref = scr_ref_dir + "/" + stem + "_ref.txt";
+					if (boost::filesystem::exists(ref)) {
+						try {
+							std::vector<tether_reference_atom> refs = read_tether_reference_file(ref);
+							v.add_tethers_from_reference(refs, tether_k, tether_tol);
+							teth = true;
+						} catch (const std::exception& e) {
+							std::cerr << "  [skip] " << stem << " tether resolve failed: " << e.what() << "\n";
+							v.clear_tethers();
+							if (have_table) table << stem << ",-,-,-,tether_error,0\n";
+							++n_skip; continue;
+						}
+					}
+				}
+				if (!scr_dihedral_dir.empty()) {
+					std::string dref = scr_dihedral_dir + "/" + stem + ".txt";
+					if (boost::filesystem::exists(dref)) {
+						try {
+							std::vector<dihedral_restraint> dts =
+								read_dihedral_tether_file(dref, dihedral_tether_k, dihedral_tether_tol);
+							VINA_FOR_IN(j, dts)
+								v.add_dihedral_tether((int)dts[j].torsion_index, dts[j].ref, dts[j].k, dts[j].tol);
+						} catch (const std::exception& e) {
+							std::cerr << "  [warn] " << stem << " dihedral tether skipped: " << e.what() << "\n";
+						}
+					}
+				}
+				try {
+					v.global_search(exhaustiveness, num_modes, min_rmsd, max_evals);
+				} catch (const std::exception& e) {
+					std::cerr << "  [skip] " << stem << " dock failed: " << e.what() << "\n";
+					v.clear_tethers(); v.clear_dihedral_tethers();
+					if (have_table) table << stem << ",-,-,-,dock_error,0\n";
+					++n_skip; continue;
+				}
+				v.write_poses(out, num_modes, energy_range);
+				std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
+				double secs = std::chrono::duration_cast<std::chrono::duration<double> >(t1 - t0).count();
+
+				double best = 0; int nmodes = 0; bool got = false;   // parse best affinity from the written pose
+				{
+					std::ifstream pf(out.c_str());
+					std::string ln;
+					while (std::getline(pf, ln))
+						if (ln.compare(0, 19, "REMARK VINA RESULT:") == 0) {
+							++nmodes;
+							if (!got) { std::istringstream ss(ln.substr(19)); ss >> best; got = true; }
+						}
+				}
+				if (have_table)
+					table << stem << ',' << (teth ? 1 : 0) << ','
+					      << std::fixed << std::setprecision(3) << best << ',' << nmodes << ",ok,"
+					      << std::setprecision(2) << secs << "\n";
+				std::cout << "  [ok] " << stem << (teth ? " (tethered)" : " (blind)")
+				          << "  aff " << best << "  " << secs << " s\n";
+				v.clear_tethers(); v.clear_dihedral_tethers();
+				++n_ok; if (teth) ++n_teth; else ++n_blind;
+			}
+			if (have_table) table.close();
+			std::cout << "screen done: " << n_ok << " docked (" << n_teth << " tethered, "
+			          << n_blind << " blind), " << n_skip << " skipped, " << n_cached << " cached; table "
+			          << (have_table ? scr_out_table : std::string("(none)")) << "\n";
 		}
 	}
 

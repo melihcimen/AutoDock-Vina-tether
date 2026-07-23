@@ -52,15 +52,28 @@ mk_prepare_ligand.py -i <dir>/<id>.mol2 -o <dir>/<id>.pdbqt      # Meeko, per me
 The engine emits mol2; the user converts to pdbqt with Meeko (or any tool) and feeds pdbqt back to
 vina. This is the only Python in the whole workflow and it is not part of the pipeline.
 
-### STEP 5 — tethered dock each member (existing C++ tether path)
+### STEP 5 — tethered screen of the whole cluster (NEW `--screen`, C++)
 ```
-vina --receptor rec.pdbqt --ligand <dir>/<id>.pdbqt \
-     --tether_reference <dir>/<id>_ref.txt --tether_k 10 --tether_tol 0.5 \
-     [--dihedral_tether_file ...] --out <id>_docked.pdbqt
+vina --screen --receptor rec.pdbqt --ligand_dir <dir> --ref_dir <dir> \
+     --center_x .. --center_y .. --center_z .. --size_x .. --size_y .. --size_z .. \
+     --tether_k 10 --tether_tol 0.5 [--dihedral_tether_dir <dir>] \
+     --out_dir <docked/> --out_table results.csv [--exhaustiveness E --seed S]
 ```
-A plain shell `for` loop over the cluster members is the user-facing batch method (a shell loop is not
-a Python script). An optional engine-native `vina --screen <dir>` that loops pdbqt+ref pairs in C++
-and writes a ranked affinity table is designed if it stays clean; otherwise the shell loop stands.
+- Builds the receptor grid **once** and docks every `*.pdbqt` in `--ligand_dir`, pairing each ligand
+  by filename stem with `--ref_dir/<stem>_ref.txt` (missing ref → blind-dock that ligand, flagged) and
+  optionally `--dihedral_tether_dir/<stem>.txt`. Writes `<stem>_docked.pdbqt` and appends a CSV row
+  (`id,tethered,affinity,num_modes,status,seconds`).
+- **Robust**: a per-ligand parse / tether-resolve / dock failure is recorded (`status`) and skipped —
+  one bad ligand never aborts the screen. **Resumable**: a ligand whose `<stem>_docked.pdbqt` already
+  exists is skipped, so an interrupted screen restarts cheaply.
+- Single-ligand equivalent (same seed) for one member — identical to a `--screen` row:
+```
+vina --receptor rec.pdbqt --ligand <dir>/<id>.pdbqt --tether_reference <dir>/<id>_ref.txt \
+     --tether_k 10 --tether_tol 0.5 [--dihedral_tether_file ...] --out <id>_docked.pdbqt
+```
+`--screen` replaces the earlier shell-`for`-loop as the engine-native batch dock method — no Python,
+no shell orchestration. Grid-reuse is throughput-neutral on CPU (Monte-Carlo search dominates) but is
+the real win on GPU, whose native `--ligand_directory` screening already amortizes grid + kernel setup.
 
 ## File formats
 - `db.mol2`: concatenated `@<TRIPOS>MOLECULE` blocks; each molecule's `mol_name` line is its id.
