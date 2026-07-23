@@ -190,6 +190,7 @@ Thank you!\n";
 		int    cl_max_core = 64;
 		double cl_sim      = 1.0;
 		bool   cl_strict   = false;
+		bool   cl_rigid_core = false;
 
 		// autodock4.2 weights
 		double weight_ad4_vdw   = 0.1662;
@@ -333,6 +334,7 @@ Thank you!\n";
 			("max_core", value<int>(&cl_max_core)->default_value(64), "[--cluster_ligands] maximum core heavy-atom count")
 			("sim", value<double>(&cl_sim)->default_value(1.0), "[--cluster_ligands] minimum shared-core fraction to merge near-scaffolds; 1.0 = exact isomorphism only")
 			("cluster_strict", bool_switch(&cl_strict), "[--cluster_ligands] also require bond order/aromatic in core matching")
+			("rigid_core", bool_switch(&cl_rigid_core), "[--cluster_ligands] also derive+emit a RIGID sub-core per cluster (largest connected aromatic/sp2 component, dropping sp3 flexible linkers). With --core_dir writes cluster_<id>_rigidcore.mol2 and records rigidcore_atoms in clusters.txt. Use it as --prepare_batch --scaffold_mol2 so --tether_reference resolves on flexible-core series.")
 			("screen", bool_switch(&screen), "engine-native screening: build the grid ONCE and dock every *.pdbqt in --ligand_dir, pairing each with an optional per-ligand tether. Writes <stem>_docked.pdbqt into --out_dir and a results table; resumable (skips ligands already docked).")
 			("ligand_dir", value<std::string>(&scr_ligand_dir), "[--screen] directory of ligand *.pdbqt files to dock")
 			("ref_dir", value<std::string>(&scr_ref_dir), "[--screen] directory of <stem>_ref.txt tether references (paired to ligands by filename stem; a ligand with no ref is blind-docked and flagged)")
@@ -425,6 +427,7 @@ Thank you!\n";
 			cl.max_core     = cl_max_core;
 			cl.sim          = cl_sim;
 			cl.strict_bonds = cl_strict;
+			cl.rigid_core   = cl_rigid_core;
 			return run_cluster_ligands(cl);
 		}
 
