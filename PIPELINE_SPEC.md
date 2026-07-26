@@ -96,14 +96,33 @@ vina --receptor rec.pdbqt --ligand <dir>/<id>.pdbqt --tether_reference <dir>/<id
 no shell orchestration. Grid-reuse is throughput-neutral on CPU (Monte-Carlo search dominates) but is
 the real win on GPU, whose native `--ligand_directory` screening already amortizes grid + kernel setup.
 
-**Tethered GPU screen (CUDA):** the same tethered screen on GPU pairs by stem via `--ref_dir`:
+**Tethered GPU screen (CUDA):** the same tethered screen on GPU pairs by stem via `--ref_dir`, with a
+CSV table and resumability at CPU `--screen` parity:
 ```
 Vina-GPU-2-1-CUDA --receptor rec.pdbqt --ligand_directory <dir> --ref_dir <dir> \
-     --output_directory <docked/> --center_x .. [box] --tether_k 10 --tether_tol 0.5 --rilc_bfgs 0
+     --output_directory <docked/> --out_table results.csv --thread 8000 \
+     --center_x .. [box] --tether_k 10 --tether_tol 0.5 --rilc_bfgs 0
 ```
 Each ligand's tether resolves against its own input pose and rides that model's device tether table.
 Validated equal to the CPU `--screen` tethered result within float noise; tethered throughput ≈ 1.8
-s/lig at ~1.6× grid/kernel reuse (the tether adds negligible cost). OpenCL is Windows-gated.
+s/lig at ~1.6× grid/kernel reuse (the tether adds negligible cost).
+- **`--out_table`** appends `id,tethered,affinity,num_modes,status` per docked ligand (append mode, so a
+  resumed run extends the table).
+- **Resumable:** a ligand whose `<stem>_out.pdbqt` already exists in the output directory is skipped
+  (`Resuming: N ligand(s) already docked, skipped`) — a ~50 h/100k screen restarts cheaply. Skipped
+  outputs are byte-identical; re-docked ones match within Monte-Carlo noise (the search is stochastic).
+- **Per-ligand failure isolation:** the CUDA path batches all models into `ms[]` before docking, so a bad
+  ligand is contained in the *build* loop — a parse failure **or** a tether-resolve failure (input pose
+  with no atom within 0.3 Å of a reference coordinate) is caught, the half-added model dropped to keep
+  `ms[]`/`out_names` in lock-step, and the ligand skipped. One bad ligand never aborts the batch.
+
+*Build note (host upgraded to system gcc 15 / Boost 1.90):* nvcc's host compiler must stay conda gcc 13.4
+(nvcc 12.6 caps at gcc 13); the `Vina-CUDA_v1.1/Makefile` isolates Boost headers from system glibc, drops
+the now-header-only `-lboost_system`, and forces the conda runtime `libstdc++.so.6` (for
+`__cxa_call_terminate@CXXABI_1.3.15`). Recipe unchanged: `source cuda_env.sh; make source
+OPTION="-arch=sm_89 -Xcompiler -w -DBOOST_TIMER_ENABLE_DEPRECATED"`.
+
+OpenCL is Windows-gated (`/mnt/c/vinagpu`; not mounted this session).
 
 ## File formats
 - `db.mol2`: concatenated `@<TRIPOS>MOLECULE` blocks; each molecule's `mol_name` line is its id.
