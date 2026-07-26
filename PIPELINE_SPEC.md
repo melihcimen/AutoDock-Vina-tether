@@ -32,13 +32,29 @@ vina --cluster_ligands --database <db.mol2> --out_clusters clusters.txt \
 ### STEP 2 — pick a template per cluster (user)
 Either (a) supply a known reference pose for a cluster member, or (b) derive one by docking. At database
 scale there is no crystal, so (b) is the real case, and **template quality gates the whole cluster** —
-the tether transfers the template's pose to every analog, so success ≈ (one template within ~2 Å).
-- A single blind dock of one representative is a coin-flip, and **best-affinity picking is unreliable**
-  (a wrong pose can score best). Blind-dock a **handful** (K≈3–5) of members; for each candidate,
-  `--prepare_batch` the others over the rigid core and take the **median scaffold-alignment RMSD** — pick
-  the candidate with the **lowest** median (a good pose the series aligns onto tightly, < ~0.3 Å). This
-  engine-computable rule picks the correct template where best-affinity fails. A template within ~1.2 Å
-  (residual < ~0.3 Å) then transfers to 78–100% of the cluster; beyond ~2 Å the tether won't resolve.
+the tether transfers the template's pose to every analog, so success ≈ (one template within ~1.2 Å).
+
+**Use (a) whenever you can.** VS5 and VS6 tested (b) on 9–11 discriminating clusters and the honest
+finding is that **no engine-computable rule reliably selects a good template from blind docking**:
+
+| rule | what it measures | success (9 clusters) |
+|---|---|---|
+| min median Kabsch scaffold residual (VS4/VS5) | shape agreement, **position-blind** | 1/9 |
+| best affinity | score only | 3/9 |
+| **cross-docking consensus** (VS6, position-aware) | how many independently-docked members put the rigid core in the **same absolute position** (in-place RMSD, no superposition) | **3/9** |
+| consensus ∩ affinity combination | both | 3/9 |
+
+Position-awareness is a genuine improvement (3× the position-blind residual, confirming that a Kabsch
+residual discards the thing that matters), but ~50% at best even when a good candidate exists, and
+consensus and affinity succeed on *disjoint* clusters. A concrete failure mode: several members can
+independently dock to the **same wrong** pose and outvote the correct ones — consensus measures
+reproducibility, and docking bias is reproducible. **So: template transfer requires a known or
+externally supplied reference pose; treat any derived template as unvalidated.**
+- If you must derive one: blind-dock K≈8 members, compute the consensus score (engine-native — a
+  `--prepare_batch` with **ref == analog** emits `<id>_ref.txt` = that pose's rigid-core coordinates in
+  the absolute receptor frame; compare those coordinate sets in place), and **check the result**. A
+  template within ~1.2 Å transfers to 78–100% of the cluster; beyond ~2.4 Å the tether will not even
+  resolve at the default 0.3 Å guard (an early, useful failure signal).
 - Round-trip the chosen docked pose to a clean mol2 for STEP 3 (see STEP 4, `mk_export`).
 
 ### STEP 3 — batch scaffold alignment (NEW `--prepare_tether --prepare_batch`, C++)
@@ -122,7 +138,30 @@ the now-header-only `-lboost_system`, and forces the conda runtime `libstdc++.so
 `__cxa_call_terminate@CXXABI_1.3.15`). Recipe unchanged: `source cuda_env.sh; make source
 OPTION="-arch=sm_89 -Xcompiler -w -DBOOST_TIMER_ENABLE_DEPRECATED"`.
 
-OpenCL is Windows-gated (`/mnt/c/vinagpu`; not mounted this session).
+**Tethered OpenCL screen (native Linux).** Since the host moved from WSL to native Ubuntu — which ships
+an NVIDIA OpenCL runtime, unlike WSL — the OpenCL engine builds and runs **natively**, and carries the
+same `--ref_dir` / `--out_table` / resumability / per-ligand failure isolation:
+```
+AutoDock-Vina-GPU-2-1 --receptor rec.pdbqt --ligand_directory <dir> --ref_dir <dir> \
+     --output_directory <docked/> --out_table results.csv --thread 8000 --center_x .. [box] \
+     --tether_k 10 --tether_tol 0.5
+```
+Build (the upstream Makefile carries the original author's paths and a Boost source tree):
+```
+make source WORK_DIR=<repo>/AutoDock-Vina-GPU-2.1 BOOST_INC_PATH=-I/usr/include \
+     OPENCL_INC_PATH=-I/usr/include LIB_PATH=-L/usr/lib/x86_64-linux-gnu \
+     LIB1="-lboost_program_options -lboost_filesystem -lboost_thread -lOpenCL" \
+     SRC="./lib/*.cpp ./OpenCL/src/wrapcl.cpp" DOCKING_BOX_SIZE=-DMEDIUM_BOX
+```
+(drop the header-only `-lboost_system`; link `-lboost_thread` rather than compiling Boost's thread
+sources). Validated natively against CPU and CUDA: `--cluster_ligands --rigid_core` and
+`--prepare_batch` outputs are **byte-identical** across all three engines, and a tethered 2r3f dock
+recovers the reference pose at 0.710 Å (CPU 0.675 / CUDA 0.746).
+
+### Chemistry toolchain (external, C++ except Meeko)
+`obabel`/`obrms` (Open Babel 3.1.0), RDKit, Meeko and spyrmsd live in a userspace conda env
+`/home/melih/vs6env` (Python 3.11 — system Python 3.14 has no RDKit wheels). `obrms` is heavy-atom and
+**in-place by default**; it agrees with spyrmsd to ~1e-5 Å.
 
 ## File formats
 - `db.mol2`: concatenated `@<TRIPOS>MOLECULE` blocks; each molecule's `mol_name` line is its id.
