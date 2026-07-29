@@ -75,6 +75,70 @@ Union bounding box of **all ligand heavy atoms**, centre = bbox centre, size = l
 cubic, capped at 40 Å. The heavy-atom bbox is prep-independent (Meeko and obabel give identical boxes),
 and the resulting values are frozen in `definitions/boxes.txt` so a rerun can be checked exactly.
 
+#### Provenance and honest limitations of this formula (VS10)
+
+**Origin.** The `+20 Å, cap 40` rule enters the repo with the VS8 durability kit (`1954ad6`); it was
+carried forward from the pre-VS8 scratchpad staging and **has no recorded derivation**. It was never
+justified against an external protocol.
+
+**It is not validated against the reference paper.** No copy of the ssBind reference (Kubincová &
+Çınaroğlu) is present on this machine, and no box protocol is recorded in any local document. **Whether
+this formula matches the reference protocol is therefore unknown, and is not guessed here.**
+
+**How empty these boxes are.** The congeneric series all bind the same site, so the *union* extent is
+essentially the single-ligand extent — the box is large because of the +20 Å margin, not the series
+spread. By volume the boxes are **90–95% empty**:
+
+| target | box (Å) | union extent | largest single ligand | empty by volume |
+|---|---|---|---|---|
+| cdk8 | 32.2 | 12.2 | 12.1 | 95% |
+| eg5 | 36.3 | 16.3 | 16.1 | 91% |
+| mcl1 | 32.2 | 12.2 | 11.7 | 95% |
+| p38 | 37.0 | 17.0 | 16.9 | 90% |
+| pde2 | 31.6 | 11.6 | 11.5 | 95% |
+| pfkfb3 | 33.1 | 13.1 | 13.1 | 94% |
+| shp2 | 34.0 | 14.0 | 13.1 | 94% |
+| syk | 35.7 | 15.7 | 15.6 | 92% |
+| tnks2 | 35.9 | 15.9 | 15.8 | 91% |
+
+**The box is defined from the crystal ligands, and this must be stated in any write-up.** The sentence
+for the paper: *"The docking box is constructed from the bounding box of the crystallographic ligand
+poses plus a margin; it therefore encodes knowledge of the binding site that a genuinely prospective
+blind screen would not possess, and blind-arm success rates reported here should be read as an upper
+bound on prospective blind performance. The same crystal information is used by the template-tether arm,
+so the comparison between arms is internally consistent, but neither arm is site-naive."*
+
+### PRE-REGISTERED (VS10, committed before any VS10 run was executed)
+
+**(a) Candidate tight-box rule.** Cubic box centred on the bounding-box centre of the **K=8 benchmark
+members'** heavy atoms, side = **longest extent + 5 Å** (i.e. ~2.5 Å clearance per side). This is the
+identical construction used for the VS9 Phase-3 tight box, chosen so the two are directly comparable.
+(Note the wording "5 Å margin per axis" is ambiguous between +5 total and +5 per side; **+5 total per
+axis** is the reading fixed here.) Resulting sides, 79–90% smaller by volume than frozen:
+
+| target | frozen | tight | | target | frozen | tight |
+|---|---|---|---|---|---|---|
+| cdk8 | 32.2 | **17.1** | | pfkfb3 | 33.1 | **15.5** |
+| eg5 | 36.3 | **21.3** | | shp2 | 34.0 | **16.9** |
+| mcl1 | 32.2 | **16.7** | | syk | 35.7 | **20.0** |
+| p38 | 37.0 | **21.9** | | tnks2 | 35.9 | **18.2** |
+| pde2 | 31.6 | **15.8** | | | | |
+
+**(b) Decision rule, fixed in advance.**
+
+> **IF** the blind arm at the tight box exceeds the blind arm at the frozen box by **more than 5
+> percentage points pooled** on the **primary metric** (whole-molecule `obrms` @ 2.0 Å, 5 seeds, all 9
+> clusters, default search depth), **THEN** the frozen box is judged under-converged and the canonical
+> box changes to tight. **OTHERWISE** the frozen box stands.
+
+*Justification for N = 5 points:* the pooled cell has n = 360 runs, giving a binomial standard error of
+≈ 2.5 points at p ≈ 0.35, so 5 points is ≈ 2 SE — large enough not to fire on sampling noise, yet far
+below the 18-point seed range VS9 observed, so a real box effect of practical size would still trigger it.
+
+*Separate diagnostic, not part of the decision:* if blind at {frozen box, increased search depth}
+approaches blind at {tight box, default depth}, the limiting factor is **search adequacy**, not box size
+per se, and that will be reported as such regardless of which way the box rule resolves.
+
 ## Frozen definitions (`definitions/`)
 
 - `boxes.txt` — `target  center_x center_y center_z size` (cubic), all 9 targets.
