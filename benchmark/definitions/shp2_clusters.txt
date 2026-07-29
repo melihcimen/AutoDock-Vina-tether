@@ -1,0 +1,39 @@
+# clusters from /tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad/vs8/meeko/shp2/db.mol2
+# format: '# cluster <id> size <n> core_atoms <k> rings <r> rigid <0/1> sig <signature>'
+#         then 'member <ligand_id>' lines, then 'core_idx <repr> : <orig mol2 atom ids>'
+# cluster 0 size 12 core_atoms 18 rings 3 rigid 0 rigidcore_atoms 13 sig C15N3_b20_a12_r3
+member lig_10
+member lig_11
+member lig_E22
+member lig_E23
+member lig_E24
+member lig_E25
+member lig_E27
+member lig_E28
+member lig_E29
+member lig_E8
+member lig_E9
+member lig_SHP099-1
+core_idx lig_10 : 2 3 4 5 6 9 12 20 23 26 28 29 30 31 33 35 37 39
+# cluster 1 size 8 core_atoms 18 rings 3 rigid 0 rigidcore_atoms 13 sig C14N4_b20_a12_r3
+member lig_3
+member lig_6
+member lig_7
+member lig_E1
+member lig_E2
+member lig_E5
+member lig_E6
+member lig_SHP836-2
+core_idx lig_3 : 2 3 4 5 6 9 15 17 23 26 27 31 32 33 35 37 39 41
+# cluster 2 size 2 core_atoms 17 rings 3 rigid 0 rigidcore_atoms 12 sig C13N3S1_b19_a11_r3
+member lig_E3
+member lig_E4
+core_idx lig_E3 : 2 3 5 6 7 8 10 11 12 13 16 19 27 30 33 34 38
+# cluster 3 size 1 core_atoms 17 rings 3 rigid 0 rigidcore_atoms 13 sig C14N3_b19_a12_r3
+member lig_E14
+core_idx lig_E14 : 2 3 4 5 6 8 10 12 14 16 20 21 22 23 26 29 37
+# cluster 4 size 1 core_atoms 18 rings 3 rigid 0 rigidcore_atoms 13 sig C14N4_b20_a12_r3
+member lig_E30
+core_idx lig_E30 : 2 3 5 7 9 10 11 12 13 14 15 18 21 29 32 35 36 40
+#
+# unclustered ligands (reason)

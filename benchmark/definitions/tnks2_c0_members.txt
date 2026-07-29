@@ -1,0 +1,8 @@
+lig_1a
+lig_1b
+lig_3a
+lig_3b
+lig_5a
+lig_5b
+lig_5c
+lig_5d

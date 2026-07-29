@@ -1,0 +1,51 @@
+# clusters from /tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad/vs8/meeko/syk/db.mol2
+# format: '# cluster <id> size <n> core_atoms <k> rings <r> rigid <0/1> sig <signature>'
+#         then 'member <ligand_id>' lines, then 'core_idx <repr> : <orig mol2 atom ids>'
+# cluster 0 size 44 core_atoms 22 rings 3 rigid 0 rigidcore_atoms 22 sig C18N4_b25_a21_r3
+member lig_CHEMBL3259820
+member lig_CHEMBL3264994
+member lig_CHEMBL3264995
+member lig_CHEMBL3264996
+member lig_CHEMBL3264997
+member lig_CHEMBL3264998
+member lig_CHEMBL3264999
+member lig_CHEMBL3265000
+member lig_CHEMBL3265001
+member lig_CHEMBL3265002
+member lig_CHEMBL3265003
+member lig_CHEMBL3265004
+member lig_CHEMBL3265005
+member lig_CHEMBL3265006
+member lig_CHEMBL3265008
+member lig_CHEMBL3265009
+member lig_CHEMBL3265010
+member lig_CHEMBL3265011
+member lig_CHEMBL3265012
+member lig_CHEMBL3265013
+member lig_CHEMBL3265014
+member lig_CHEMBL3265015
+member lig_CHEMBL3265016
+member lig_CHEMBL3265017
+member lig_CHEMBL3265018
+member lig_CHEMBL3265019
+member lig_CHEMBL3265020
+member lig_CHEMBL3265021
+member lig_CHEMBL3265022
+member lig_CHEMBL3265023
+member lig_CHEMBL3265024
+member lig_CHEMBL3265025
+member lig_CHEMBL3265026
+member lig_CHEMBL3265027
+member lig_CHEMBL3265028
+member lig_CHEMBL3265029
+member lig_CHEMBL3265030_n
+member lig_CHEMBL3265031
+member lig_CHEMBL3265032
+member lig_CHEMBL3265033
+member lig_CHEMBL3265034
+member lig_CHEMBL3265035
+member lig_CHEMBL3265036
+member lig_CHEMBL3265037
+core_idx lig_CHEMBL3259820 : 2 3 5 6 7 8 9 11 12 14 16 22 28 30 31 32 33 35 37 43 45 47
+#
+# unclustered ligands (reason)

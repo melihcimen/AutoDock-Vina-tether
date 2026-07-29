@@ -1,0 +1,40 @@
+# clusters from /tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad/vs8/meeko/cdk8/db.mol2
+# format: '# cluster <id> size <n> core_atoms <k> rings <r> rigid <0/1> sig <signature>'
+#         then 'member <ligand_id>' lines, then 'core_idx <repr> : <orig mol2 atom ids>'
+# cluster 0 size 30 core_atoms 22 rings 3 rigid 0 rigidcore_atoms 11 sig C19N3_b25_a15_r3
+member lig_13
+member lig_15
+member lig_16
+member lig_17
+member lig_18
+member lig_19
+member lig_20
+member lig_21
+member lig_22
+member lig_24
+member lig_25
+member lig_26
+member lig_27
+member lig_28
+member lig_29
+member lig_30
+member lig_32
+member lig_33
+member lig_34
+member lig_35
+member lig_36
+member lig_37
+member lig_38
+member lig_39
+member lig_40
+member lig_41
+member lig_42
+member lig_43
+member lig_44
+member lig_45
+core_idx lig_13 : 3 4 5 7 8 11 14 18 21 23 24 25 28 29 31 33 35 40 42 43 45 46
+# cluster 1 size 1 core_atoms 9 rings 1 rigid 1 rigidcore_atoms 9 sig C7N2_b10_a9_r1
+member lig_14
+core_idx lig_14 : 2 3 5 6 7 21 22 24 26
+#
+# unclustered ligands (reason)

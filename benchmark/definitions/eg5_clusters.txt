@@ -1,0 +1,38 @@
+# clusters from /tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad/vs8/meeko/eg5/db.mol2
+# format: '# cluster <id> size <n> core_atoms <k> rings <r> rigid <0/1> sig <signature>'
+#         then 'member <ligand_id>' lines, then 'core_idx <repr> : <orig mol2 atom ids>'
+# cluster 0 size 24 core_atoms 20 rings 2 rigid 0 rigidcore_atoms 7 sig C18N1O1_b23_a12_r2
+member lig_CHEMBL1077204
+member lig_CHEMBL1078691
+member lig_CHEMBL1078774
+member lig_CHEMBL1082248
+member lig_CHEMBL1082249
+member lig_CHEMBL1083517
+member lig_CHEMBL1083836
+member lig_CHEMBL1084143
+member lig_CHEMBL1084676
+member lig_CHEMBL1084677
+member lig_CHEMBL1084678
+member lig_CHEMBL1084935
+member lig_CHEMBL1085666
+member lig_CHEMBL1085692
+member lig_CHEMBL1085895
+member lig_CHEMBL1086409
+member lig_CHEMBL1086410
+member lig_CHEMBL1088740
+member lig_CHEMBL1089056
+member lig_CHEMBL1089393
+member lig_CHEMBL1093087
+member lig_CHEMBL1093088
+member lig_CHEMBL1096002
+member lig_CHEMBL1096003
+core_idx lig_CHEMBL1077204 : 2 3 5 7 8 10 12 13 15 17 22 24 25 27 28 54 57 60 62 64
+# cluster 1 size 2 core_atoms 19 rings 2 rigid 0 rigidcore_atoms 7 sig C16N1O1S1_b22_a11_r2
+member lig_CHEMBL1077227
+member lig_CHEMBL1078998
+core_idx lig_CHEMBL1077227 : 2 3 5 7 8 10 12 13 15 17 31 33 34 36 37 48 51 54 56
+# cluster 2 size 1 core_atoms 19 rings 2 rigid 0 rigidcore_atoms 7 sig C16N1O1S1_b22_a11_r2
+member lig_CHEMBL1084115
+core_idx lig_CHEMBL1084115 : 2 3 5 6 8 10 11 13 15 29 31 32 34 35 38 41 44 46 48
+#
+# unclustered ligands (reason)

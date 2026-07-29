@@ -1,0 +1,8 @@
+lig_10
+lig_11
+lig_E22
+lig_E23
+lig_E24
+lig_E25
+lig_E27
+lig_E28
