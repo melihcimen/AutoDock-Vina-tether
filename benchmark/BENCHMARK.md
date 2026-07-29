@@ -1,5 +1,35 @@
 # PLB congeneric-series benchmark — durable regeneration kit
 
+## THE CANONICAL CONFIGURATION (frozen, VS9)
+
+Any number quoted as "the benchmark result" is produced in **exactly** this configuration. Deviations
+must be labelled as such.
+
+| setting | canonical value |
+|---|---|
+| engine | **CUDA** (`Vina-GPU-2-1-CUDA`) |
+| ligand prep | **Meeko** (`mk_prepare_ligand.py -i <id>.sdf -o <id>.pdbqt`), from **SDF** |
+| RILC-BFGS | **`--rilc_bfgs 0`** (mandatory — RILC is stock-broken) |
+| threads | **explicit `--thread 8000`** (the CUDA binary requires it) |
+| seed | **explicit `--seed <S>`, always** — never rely on `auto_seed()` |
+| box | the **frozen** values in `definitions/boxes.txt` |
+| benchmark set | the **frozen** `definitions/<target>_c0_members.txt` (K=8 per cluster) |
+| **PRIMARY metric** | **whole-molecule heavy-atom RMSD** (`obrms -f <id>.sdf <pose>.mol2`, in-place, no `-m`), success at **2.0 Å**. This is what VS6 used and what the reference paper's Eq. 4 success is defined on. |
+| **SECONDARY metric** | **rigid-core RMSD** (absolute receptor frame, no superposition) |
+| reporting | **both metrics always side by side** — they disagree on real members (correct core, wrong tail) |
+
+**On ligand prep:** obabel prep (`--prep obabel`) was tested in VS7/VS8 and **is not the canonical path**.
+It differs at the margin: identical heavy atoms, identical AutoDock types and identical coordinates, but
+it writes **all partial charges as zero** and yields **one fewer torsion per ligand**. Its effect on blind
+success is not a single number — measured across the {engine × metric} cells it is 0, +1, **−2**, 0, with
+the −2 falling in {CUDA, rigid-core}, i.e. the canonical engine (see `../VS8_RESULTS.md` §2.4). Use Meeko.
+
+**Seeding is not optional.** VS6's headline was run unseeded and its poses are therefore permanently
+unreproducible; that is the single most expensive mistake in this project's history.
+
+---
+
+
 The working scratchpad has been wiped **three times** (during VS5, VS7 and VS8). Everything needed to
 rebuild this benchmark therefore lives here, in git. **A clean checkout of this repo plus the PLB data
 directory is sufficient** — nothing below depends on a scratchpad.
