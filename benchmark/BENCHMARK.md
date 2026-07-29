@@ -12,7 +12,7 @@ must be labelled as such.
 | RILC-BFGS | **`--rilc_bfgs 0`** (mandatory — RILC is stock-broken) |
 | threads | **explicit `--thread 8000`** (the CUDA binary requires it) |
 | seed | **explicit `--seed <S>`, always** — never rely on `auto_seed()` |
-| box | the **frozen** values in `definitions/boxes.txt` |
+| box | **`definitions/tight_boxes.txt`** — changed from `boxes.txt` by the VS10 pre-registered rule (see below). `boxes.txt` is retained as the record of the superseded box. |
 | benchmark set | the **frozen** `definitions/<target>_c0_members.txt` (K=8 per cluster) |
 | **PRIMARY metric** | **whole-molecule heavy-atom RMSD** (`obrms -f <id>.sdf <pose>.mol2`, in-place, no `-m`), success at **2.0 Å**. This is what VS6 used and what the reference paper's Eq. 4 success is defined on. |
 | **SECONDARY metric** | **rigid-core RMSD** (absolute receptor frame, no superposition) |
@@ -138,6 +138,19 @@ below the 18-point seed range VS9 observed, so a real box effect of practical si
 *Separate diagnostic, not part of the decision:* if blind at {frozen box, increased search depth}
 approaches blind at {tight box, default depth}, the limiting factor is **search adequacy**, not box size
 per se, and that will be reported as such regardless of which way the box rule resolves.
+
+### OUTCOME (VS10 Phase 2): the rule fired — canonical box is now TIGHT
+
+Blind arm, 9 clusters, K=8, primary metric, default depth: **frozen 123/360 = 34% → tight 212/360 = 59%,
+a +25-point gain**, five times the pre-registered 5-point threshold. The seed spread collapsed from
+**18 points to 4 points**, the signature of a search that has converged. Increased search depth at the
+frozen box reached only 45%, so **the box — not search depth — was the dominant limiting factor**, though
+both were inadequate.
+
+Consequence for the headline: the tethered arms are box-insensitive (self-tether +1 pt, crystal-template
+−1 pt) while blind gained +23 pts, so the **blind-to-crystal-template gap narrowed from 49.5 to 25.8
+points**. Roughly half of the previously reported effect was an artifact of an oversized box. See
+`../VS10_RESULTS.md`.
 
 ## Frozen definitions (`definitions/`)
 
