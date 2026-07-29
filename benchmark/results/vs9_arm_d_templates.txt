@@ -1,0 +1,10 @@
+# VS9 rule-selected templates (arm D), VS6 consensus rule on arm-A seed-42 poses
+cdk8 rule-selected template = lig_16
+eg5 rule-selected template = lig_CHEMBL1077204
+mcl1 rule-selected template = lig_31
+p38 rule-selected template = lig_p38a_2ff
+pde2 rule-selected template = lig_49582468
+pfkfb3 rule-selected template = lig_24
+shp2 rule-selected template = lig_E25
+syk rule-selected template = lig_CHEMBL3264995
+tnks2 rule-selected template = lig_5b
