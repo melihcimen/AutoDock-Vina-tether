@@ -152,9 +152,100 @@ Consequence for the headline: the tethered arms are box-insensitive (self-tether
 points**. Roughly half of the previously reported effect was an artifact of an oversized box. See
 `../VS10_RESULTS.md`.
 
+### PRE-REGISTERED (VS11, committed before any VS11 run was executed)
+
+**Why this exists.** VS10 moved the canonical box to *tight* = K=8 extent **+5 Å total per axis**, i.e.
+only **~2.5 Å clearance per side**. That is tighter than the common Vina site-docking convention (~5 Å
+clearance per side). If a box is too small for the ligand to reorient, the blind arm is being
+**constrained rather than converged**, and its 58% would be inflated by what amounts to a soft positional
+tether. This section fixes the test before running it.
+
+**(a) Geometry of the K=8 benchmark members** (`definitions/k8_geometry.txt`). Distances are computed
+over the atoms **the engine actually constrains** — the pdbqt atoms, i.e. heavy atoms *plus polar
+hydrogens*, since the Vina grid bounds those too. The heavy-atom-only values from the SDF are recorded
+alongside; they differ by **< 1 Å** on every target, so the choice does not move any conclusion below.
+(Note that the +5 Å tight construction was itself built on the pdbqt basis; `union longest + 5` reproduces
+`tight_boxes.txt` exactly, centres included.)
+
+| target | tight side | K=8 union longest side | max interatomic distance | (heavy-atom only) |
+|---|---|---|---|---|
+| cdk8 | 17.143 | 12.143 | **15.058** | 14.148 |
+| eg5 | 21.312 | 16.312 | **16.493** | 16.493 |
+| mcl1 | 16.673 | 11.673 | **12.929** | 12.929 |
+| p38 | 21.940 | 16.940 | **17.107** | 16.768 |
+| pde2 | 15.799 | 10.799 | **11.494** | 11.494 |
+| pfkfb3 | 15.495 | 10.495 | **12.894** | 12.895 |
+| shp2 | 16.914 | 11.914 | **12.660** | 12.660 |
+| syk | 20.047 | 15.047 | **17.499** | 17.500 |
+| tnks2 | 18.222 | 13.222 | **13.498** | 12.885 |
+
+The union bounding box is systematically *smaller* than the longest single-ligand dimension — a molecule
+lying diagonally in the site has a longest dimension exceeding its own axis-aligned extent. A box sized
+from the union extent therefore under-provides for rotation by construction.
+
+**(b) Rotational containment check — the geometric criterion, independent of any success rate.** A cubic
+box of side *S* contains a rigid body of longest dimension *D* at **arbitrary orientation** iff *S ≥ D*
+(the body sweeps a sphere of diameter *D* about its own centre). Result:
+
+| target | S (tight) | D (max interatomic) | clearance | verdict |
+|---|---|---|---|---|
+| cdk8 | 17.143 | 15.058 | **+2.085** | PASS |
+| eg5 | 21.312 | 16.493 | +4.819 | PASS |
+| mcl1 | 16.673 | 12.929 | +3.744 | PASS |
+| p38 | 21.940 | 17.107 | +4.833 | PASS |
+| pde2 | 15.799 | 11.494 | +4.305 | PASS |
+| pfkfb3 | 15.495 | 12.894 | **+2.601** | PASS |
+| shp2 | 16.914 | 12.660 | +4.254 | PASS |
+| syk | 20.047 | 17.499 | **+2.548** | PASS |
+| tnks2 | 18.222 | 13.498 | +4.724 | PASS |
+
+**No target fails**, so the tight box is not *physically* prohibiting reorientation of any benchmark
+member, and no box change is forced on geometric grounds alone. It is however close on three targets:
+cdk8, syk and pfkfb3 retain only ~2.1–2.6 Å of *total* slack, i.e. ~1.0–1.3 Å per side of translational
+freedom for a worst-case-oriented ligand. Containment is not the same as free sampling, which is why the
+empirical test in (d) is still run.
+
+**(c) The middle box** (`definitions/middle_boxes.txt`), pre-registered on convention + geometry only:
+side = **max interatomic distance + 10 Å** (5 Å clearance per side, the common Vina site-docking
+convention), centre **identical to the tight box centre** so that *box size is the only variable*. If a
+side came out larger than the frozen box it was to be capped at the frozen value; **no target was capped.**
+
+| target | tight | **middle** | frozen | | target | tight | **middle** | frozen |
+|---|---|---|---|---|---|---|---|---|
+| cdk8 | 17.143 | **25.058** | 32.153 | | pfkfb3 | 15.495 | **22.894** | 33.095 |
+| eg5 | 21.312 | **26.493** | 36.330 | | shp2 | 16.914 | **22.660** | 34.047 |
+| mcl1 | 16.673 | **22.929** | 32.250 | | syk | 20.047 | **27.499** | 35.671 |
+| p38 | 21.940 | **27.107** | 36.961 | | tnks2 | 18.222 | **23.498** | 35.857 |
+| pde2 | 15.799 | **21.494** | 31.552 | | | | | |
+
+**(d) Decision rule, fixed in advance.**
+
+> **IF** the blind arm at the **middle** box differs from the blind arm at the **tight** box by **more
+> than 5 percentage points pooled** (in **either** direction) on the **primary metric** (whole-molecule
+> `obrms` @ 2.0 Å, 5 seeds — 42, 7, 1234, 99, 2718 — all 9 clusters, K=8, default search depth),
+> **THEN** the tight box is judged to be materially affecting blind docking beyond what its geometry
+> predicts, and the canonical box changes to **middle** — the convention-based box being the defensible
+> one to report once the choice is shown to matter. **OTHERWISE the tight box stands.**
+
+*Justification for N = 5 points:* identical cell size to VS10 (n = 360), binomial SE ≈ 2.6 points at
+p ≈ 0.59, so 5 points is ≈ 2 SE — above sampling noise, below any effect of practical size.
+
+**Direction disclosure, recorded before running.** A *downward* move at the middle box (blind < 58%) is
+the outcome that **helps this project's headline**: it would restore part of the blind-to-template gap
+that VS10 removed. That is precisely why the threshold is numeric, symmetric, and committed here first.
+
+*Diagnostic, explicitly NOT part of the decision:* seed spread is reported for all three boxes. A large
+spread at the middle box would indicate the VS10 under-convergence signature rather than an unfair tight
+box. This is reported as interpretation; **it does not modify the rule above**, and a small spread at the
+tight box is not on its own evidence that the tight box is correct — an over-constrained search is also
+reproducible.
+
 ## Frozen definitions (`definitions/`)
 
-- `boxes.txt` — `target  center_x center_y center_z size` (cubic), all 9 targets.
+- `boxes.txt` — `target  center_x center_y center_z size` (cubic), all 9 targets. **Superseded** (VS10).
+- `tight_boxes.txt` — the VS10 canonical box (K=8 union extent + 5 Å).
+- `middle_boxes.txt` — the VS11 pre-registered candidate (max interatomic + 10 Å).
+- `k8_geometry.txt` — per-target and per-member K=8 geometry backing the VS11 pre-registration.
 - `<target>_clusters.txt` — full clusterer output: cluster sizes, core/rigid-core atom counts,
   signatures, and every member id.
 - `<target>_c0_members.txt` — **the K=8 benchmark set** per target (first 8 members of cluster 0).

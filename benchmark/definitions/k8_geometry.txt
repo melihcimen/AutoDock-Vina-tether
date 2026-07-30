@@ -1,0 +1,81 @@
+cdk8 union_longest=12.143 cx=-2.896 cy=11.765 cz=-9.112 max_interatomic=15.058 argmax=lig_20
+eg5 union_longest=16.312 cx=28.586 cy=7.830 cz=17.415 max_interatomic=16.493 argmax=lig_CHEMBL1077204
+mcl1 union_longest=11.673 cx=66.230 cy=-33.016 cz=27.599 max_interatomic=12.929 argmax=lig_34
+p38 union_longest=16.940 cx=22.369 cy=10.276 cz=32.330 max_interatomic=17.107 argmax=lig_p38a_2ff
+pde2 union_longest=10.799 cx=28.165 cy=-10.715 cz=23.945 max_interatomic=11.494 argmax=lig_49582468
+pfkfb3 union_longest=10.495 cx=91.147 cy=50.175 cz=267.601 max_interatomic=12.894 argmax=lig_24
+shp2 union_longest=11.914 cx=23.073 cy=41.003 cz=5.325 max_interatomic=12.660 argmax=lig_11
+syk union_longest=15.047 cx=-1.594 cy=2.643 cz=12.168 max_interatomic=17.499 argmax=lig_CHEMBL3265000
+tnks2 union_longest=13.222 cx=-38.901 cy=-12.005 cz=11.275 max_interatomic=13.498 argmax=lig_5d
+cdk8     lig_13                 heavy_max_interatomic=8.718 heavy_atoms=26
+cdk8     lig_21                 heavy_max_interatomic=11.868 heavy_atoms=28
+cdk8     lig_20                 heavy_max_interatomic=14.148 heavy_atoms=30
+cdk8     lig_18                 heavy_max_interatomic=9.197 heavy_atoms=24
+cdk8     lig_19                 heavy_max_interatomic=11.575 heavy_atoms=26
+cdk8     lig_16                 heavy_max_interatomic=8.170 heavy_atoms=21
+cdk8     lig_17                 heavy_max_interatomic=8.828 heavy_atoms=24
+cdk8     lig_15                 heavy_max_interatomic=9.399 heavy_atoms=24
+eg5      lig_CHEMBL1083517      heavy_max_interatomic=12.705 heavy_atoms=28
+eg5      lig_CHEMBL1084143      heavy_max_interatomic=13.065 heavy_atoms=34
+eg5      lig_CHEMBL1078691      heavy_max_interatomic=12.767 heavy_atoms=25
+eg5      lig_CHEMBL1078774      heavy_max_interatomic=12.676 heavy_atoms=26
+eg5      lig_CHEMBL1077204      heavy_max_interatomic=16.493 heavy_atoms=34
+eg5      lig_CHEMBL1083836      heavy_max_interatomic=11.554 heavy_atoms=26
+eg5      lig_CHEMBL1082248      heavy_max_interatomic=10.973 heavy_atoms=25
+eg5      lig_CHEMBL1082249      heavy_max_interatomic=14.776 heavy_atoms=30
+mcl1     lig_31                 heavy_max_interatomic=11.162 heavy_atoms=26
+mcl1     lig_34                 heavy_max_interatomic=12.929 heavy_atoms=26
+mcl1     lig_35                 heavy_max_interatomic=12.137 heavy_atoms=24
+mcl1     lig_30                 heavy_max_interatomic=10.586 heavy_atoms=23
+mcl1     lig_33                 heavy_max_interatomic=12.167 heavy_atoms=23
+mcl1     lig_32                 heavy_max_interatomic=12.020 heavy_atoms=23
+mcl1     lig_28                 heavy_max_interatomic=10.662 heavy_atoms=23
+mcl1     lig_27                 heavy_max_interatomic=10.562 heavy_atoms=22
+p38      lig_p38a_2e            heavy_max_interatomic=15.310 heavy_atoms=27
+p38      lig_p38a_2aa           heavy_max_interatomic=14.931 heavy_atoms=27
+p38      lig_p38a_2g            heavy_max_interatomic=14.163 heavy_atoms=27
+p38      lig_p38a_2bb           heavy_max_interatomic=16.672 heavy_atoms=28
+p38      lig_p38a_2gg           heavy_max_interatomic=15.363 heavy_atoms=30
+p38      lig_p38a_2ee           heavy_max_interatomic=16.768 heavy_atoms=31
+p38      lig_p38a_2ff           heavy_max_interatomic=16.388 heavy_atoms=29
+p38      lig_p38a_2f            heavy_max_interatomic=14.286 heavy_atoms=27
+pde2     lig_48168913           heavy_max_interatomic=11.072 heavy_atoms=28
+pde2     lig_49582390           heavy_max_interatomic=11.084 heavy_atoms=32
+pde2     lig_49137530           heavy_max_interatomic=11.087 heavy_atoms=32
+pde2     lig_49582468           heavy_max_interatomic=11.494 heavy_atoms=31
+pde2     lig_49396360           heavy_max_interatomic=11.077 heavy_atoms=31
+pde2     lig_49580115           heavy_max_interatomic=11.074 heavy_atoms=31
+pde2     lig_48271249           heavy_max_interatomic=11.065 heavy_atoms=29
+pde2     lig_49072088           heavy_max_interatomic=11.095 heavy_atoms=31
+pfkfb3   lig_29                 heavy_max_interatomic=12.866 heavy_atoms=31
+pfkfb3   lig_26                 heavy_max_interatomic=12.799 heavy_atoms=30
+pfkfb3   lig_24                 heavy_max_interatomic=12.895 heavy_atoms=29
+pfkfb3   lig_33                 heavy_max_interatomic=12.801 heavy_atoms=29
+pfkfb3   lig_19                 heavy_max_interatomic=12.869 heavy_atoms=27
+pfkfb3   lig_23                 heavy_max_interatomic=12.750 heavy_atoms=27
+pfkfb3   lig_31                 heavy_max_interatomic=12.785 heavy_atoms=29
+pfkfb3   lig_20                 heavy_max_interatomic=12.826 heavy_atoms=29
+shp2     lig_E24                heavy_max_interatomic=12.633 heavy_atoms=24
+shp2     lig_E23                heavy_max_interatomic=12.642 heavy_atoms=24
+shp2     lig_E27                heavy_max_interatomic=11.982 heavy_atoms=23
+shp2     lig_E28                heavy_max_interatomic=12.144 heavy_atoms=24
+shp2     lig_E25                heavy_max_interatomic=12.654 heavy_atoms=25
+shp2     lig_E22                heavy_max_interatomic=12.631 heavy_atoms=24
+shp2     lig_10                 heavy_max_interatomic=12.574 heavy_atoms=22
+shp2     lig_11                 heavy_max_interatomic=12.660 heavy_atoms=24
+syk      lig_CHEMBL3265000      heavy_max_interatomic=17.500 heavy_atoms=42
+syk      lig_CHEMBL3264998      heavy_max_interatomic=16.222 heavy_atoms=39
+syk      lig_CHEMBL3264995      heavy_max_interatomic=15.110 heavy_atoms=38
+syk      lig_CHEMBL3264996      heavy_max_interatomic=16.067 heavy_atoms=39
+syk      lig_CHEMBL3264997      heavy_max_interatomic=14.821 heavy_atoms=38
+syk      lig_CHEMBL3264994      heavy_max_interatomic=15.113 heavy_atoms=38
+syk      lig_CHEMBL3264999      heavy_max_interatomic=15.061 heavy_atoms=38
+syk      lig_CHEMBL3259820      heavy_max_interatomic=11.825 heavy_atoms=29
+tnks2    lig_3a                 heavy_max_interatomic=11.578 heavy_atoms=21
+tnks2    lig_3b                 heavy_max_interatomic=12.885 heavy_atoms=22
+tnks2    lig_5a                 heavy_max_interatomic=11.564 heavy_atoms=21
+tnks2    lig_5d                 heavy_max_interatomic=12.868 heavy_atoms=22
+tnks2    lig_1a                 heavy_max_interatomic=9.286 heavy_atoms=17
+tnks2    lig_5b                 heavy_max_interatomic=11.555 heavy_atoms=22
+tnks2    lig_1b                 heavy_max_interatomic=11.352 heavy_atoms=19
+tnks2    lig_5c                 heavy_max_interatomic=11.598 heavy_atoms=22
