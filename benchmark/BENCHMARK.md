@@ -1,5 +1,9 @@
 # PLB congeneric-series benchmark — durable regeneration kit
 
+> **Quoting a result? Read [`HEADLINE.md`](HEADLINE.md) first.** It holds the current canonical numbers,
+> the metric and refusal-accounting definitions, and a table of every retracted number with the reason.
+> This file describes *how the benchmark is regenerated*; HEADLINE.md says *what it currently shows*.
+
 ## THE CANONICAL CONFIGURATION (frozen, VS9)
 
 Any number quoted as "the benchmark result" is produced in **exactly** this configuration. Deviations
@@ -239,6 +243,19 @@ spread at the middle box would indicate the VS10 under-convergence signature rat
 box. This is reported as interpretation; **it does not modify the rule above**, and a small spread at the
 tight box is not on its own evidence that the tight box is correct — an over-constrained search is also
 reproducible.
+
+### OUTCOME (VS11 Phase 2): the rule did NOT fire — the canonical box remains TIGHT
+
+Blind arm, 9 clusters, K=8, primary metric, default depth, 5 seeds: tight **212/360 = 58.889%**,
+middle **196/360 = 54.444%**. **|difference| = 4.444 points, below the 5.000-point threshold**, so the
+tight box stands. Seed spread scales monotonically with box volume (tight 4.2 → middle 12.5 → frozen 18.1
+points), i.e. the middle-box drop carries the under-convergence signature rather than indicating the tight
+box was unfair. Rotational containment passed on all 9 targets in Phase 1, so the tight box is not
+restricting reorientation. See `../VS11_RESULTS.md`.
+
+**Known engine gap (VS11):** `--tether_resolve_tol` (CPU default 0.3 Å, added in VS3 because that guard is
+too strict for real analog transfer) **is not implemented on the CUDA build**, which is hard-wired at
+0.3 Å. This drives the ~46% tether-refusal rate in the rule-selected-template arm.
 
 ## Frozen definitions (`definitions/`)
 

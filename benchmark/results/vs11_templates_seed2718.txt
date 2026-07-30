@@ -1,0 +1,10 @@
+# VS11 consensus-rule templates, tight box, seed 2718 (VS6 rule A: position-aware cross-docking consensus)
+cdk8 lig_17 consensus=3 mean_core_dist=2.677
+eg5 lig_CHEMBL1078691 consensus=5 mean_core_dist=2.547
+mcl1 lig_30 consensus=6 mean_core_dist=1.201
+p38 lig_p38a_2g consensus=6 mean_core_dist=1.308
+pde2 lig_49582468 consensus=7 mean_core_dist=0.767
+pfkfb3 lig_26 consensus=3 mean_core_dist=0.409
+shp2 lig_E24 consensus=7 mean_core_dist=0.787
+syk lig_CHEMBL3264997 consensus=2 mean_core_dist=5.100
+tnks2 lig_5d consensus=7 mean_core_dist=0.437
