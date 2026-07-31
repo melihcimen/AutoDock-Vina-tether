@@ -158,7 +158,7 @@ blind.
 | **VS11 "`--tether_resolve_tol` missing from CUDA is a defect whose repair would favour the project"** | **RETRACTED (framing)** | Wrong in both directions. The CPU default is *also* 0.3, so CUDA was not behaving differently; and the guard is a **filter**, not a bug. VS12 ported the flag and swept it rather than choosing a value. The filter turns out to be anti-correlated with success (§4.3), which no single chosen setting would have revealed. |
 | **VS6 "zero ligands made worse"** | **PARTLY REINSTATED** | False as originally stated (VS9 found c = 10, VS10 c = 18, VS11 c = 26 on the **strict** basis). It **is** true on the **fallback** basis for arm C: **c = 0**. Quote it only with the basis attached. |
 | **VS6 "CUDA has no `--seed`"** | **RETRACTED** | Wrong. `--seed` already existed; the check ran the wrong binary path and read empty `--help` output as an absent flag. CUDA is bitwise reproducible when seeded. |
-| **VS7 cross-scoring-function decorrelation gate (50% "ambiguous")** | **VOID** | Measured entirely in the frozen box, where vinardo was docking a **different pocket** (core-to-crystal 13–19 Å). In a tight box vinardo scores 7/8. The 2×2 and the gate measured a box artifact. Cross-SF consensus is **reopened, not dead**. |
+| **VS7 cross-scoring-function decorrelation gate (50% "ambiguous")** | **VOID** | Measured entirely in the frozen box, where vinardo was docking a **different pocket** (core-to-crystal 13–19 Å). In a tight box vinardo scores 7/8. The 2×2 and the gate measured a box artifact. The VS7 refutation is therefore void, which makes cross-SF consensus **UNTESTED** — not reopened, and not supported. The tight-box counter-observation is n = 8, one cluster, one seed, and carries no conclusion of its own. |
 | **VS7 "vinardo collapses"** | **RETRACTED** | Same box artifact as above. |
 | **VS8 "prep effect = 0"** | **CORRECTED** | The 2×2×2 is not additive. Across the four {engine × metric} cells the obabel-vs-Meeko effect is 0, +1, **−2**, 0, with the −2 in {CUDA, rigid-core} — the canonical cell. Meeko is canonical; obabel writes all-zero partial charges and one fewer torsion. |
 | **VS5 "template-selection rule generalizes"** | **RETRACTED** | It does not — ~1/5 in VS5, 3/9 in VS6, and VS11 shows it is not even **seed-stable**: 2–4 distinct templates across 5 seeds on every cluster. |
@@ -185,8 +185,8 @@ untethered implies a near-native/local-search regime"), and that reading is conf
 dispersion. Two poses on opposite sides of B, equidistant from it, contribute **zero** to M8's statistic
 while being far apart. So **M8's 9.9× is a ratio of scalar-distance stabilities, not of pose
 reproducibility** — the stronger-sounding reading. VS7 Phase E's 47× is the pose-dispersion measurement,
-and it is the one to cite when the claim is "the tether makes docking reproducible" — **but only at the
-value re-measured below, not at its original 47×.**
+and it is the one to cite when the claim is "the tether makes docking reproducible" — **but only in the
+re-measured, box-independent form below, not at its original 47×.**
 
 ### 5.2 Pose reproducibility, re-measured at the canonical tight box (VS13)
 
@@ -202,10 +202,19 @@ only the box. Per-ligand table: `results/vs13_pose_dispersion_tight.csv`.
 | eg5 | 2.574 Å (n=7) | 0.063 Å (n=7) | 40.5× | 5.051 / 0.043 / 116.9× |
 | **POOLED** | **1.995 Å (n=21)** | **0.128 Å (n=20)** | **15.6×** | 3.971 / 0.084 / **47.1×** |
 
-**Only about a third of the 47× survives.** Blind pose dispersion **halves** at the tight box
-(3.971 → 1.995 Å) while tethered dispersion is essentially flat (0.084 → 0.128 Å), so the ratio falls to
-**15.6×**. **The reproducibility claim was substantially a box artifact too — 15.6× is the number that goes
-in the paper, not 47×.** p38 is the worst case, collapsing 38.1× → 6.0×.
+**Only about a third of the 47× survives**, and the ratio should not be quoted as a point estimate at all:
+per cluster it runs **6.0× (p38) to 40.5× (eg5)** — a sevenfold spread on three clusters. State it as a
+**range**.
+
+> **PRIMARY, box-independent form — quote this.** Tethered mean pairwise seed spread is **sub-0.2 Å on all
+> 20 ligands** (range 0.017–0.320 Å; pooled 0.128 Å tight, 0.084 Å frozen). *Tethered poses are seed-stable
+> in absolute terms.* This depends on no ratio, no box, and no blind arm.
+>
+> **SECONDARY — the ratio, as a range.** Tethered-vs-blind pose-dispersion ratio is **6–40× across three
+> clusters** (pooled 15.6×, shown only as a descriptive summary — **not** an estimate with precision).
+
+The 47× is retracted: blind dispersion halves at the tight box (3.971 → 1.995 Å) while tethered is flat, so
+that figure was substantially a box artifact as well.
 
 **What survives regardless of box: the tethered arm's absolute stability.** Mean pairwise core RMSD across
 seeds is **0.084 Å frozen and 0.128 Å tight** — sub-0.2 Å in both, on every one of the 20 ligands
@@ -254,8 +263,42 @@ Kept so a fourth one is not discovered by accident. Listed, not acted on.
 | claim | status | why it is exposed |
 |---|---|---|
 | **M8 placement — best-of-5 46%, "competitive with"** | audited for box construction, **never re-measured** | Tethered arm, and tethered arms were measured box-insensitive **on PLB**. Never verified on the ssBind systems. |
-| **M8 reproducibility — 9.9×, Wilcoxon p = 0.0013** | audited, **never re-measured**; bias direction undetermined | Contains an untethered arm docked in a +20 Å box. VS13 shows the analogous PLB ratio loses two-thirds of its value at a tight box. |
-| **VS8 prep effect (obabel vs Meeko: 0, +1, −2, 0)** | measured in the **frozen box**, never re-measured | n = 8 per cell in the defective box. The −2 sits in the canonical cell, so the justification for Meeko-as-canonical rests on a frozen-box measurement. |
-| **B1/B2 external 3-engine validation** (tethered 97/85/97% vs untethered 54/10/40%; Astex 34-structure re-dock; blind analog transfer) | **never re-audited for box construction at all** | Its untethered arms are exactly the kind VS10 showed are box-suppressed, and its headline is an untethered-vs-tethered gap. Box construction not yet determined. **Largest unexamined item on this list.** |
-| **Cross-SF consensus "reopened"** (VS9 Phase 3: vinardo 7/8 in a tight box) | measured at a tight box, but **n = 8, one cluster, one seed** | Not box-exposed; simply far too small to carry the conclusion drawn from it. |
+| ~~M8 reproducibility — 9.9×~~ | **CLOSED — removed from the quotable set, not corrected** | It is the std of a *scalar distance*, the wrong statistic for a pose-reproducibility claim, and the right statistic now exists at the right box (§5.2). Retained in §5 with that reasoning; **do not quote 9.9× for anything.** |
+| VS8 prep effect (obabel vs Meeko) | **CLOSED by argument, no measurement** | Meeko is the advisor-sanctioned tool and is canonical on that basis, not on the n=8 comparison. The prep comparison is **descriptive, not load-bearing** — it documents that obabel differs (all-zero charges, one fewer torsion), which is reason enough to prefer Meeko regardless of the frozen-box numbers. No re-run needed. |
+| B1/B2 external 3-engine validation | **AUDITED + PARTIALLY RE-MEASURED — see §5.3** | Same `+20 Å` rule, genuinely blind comparison arm, **single seed**. Re-measured on canonical CUDA at a tight box: the gap narrows but **most of it survives**. CPU and OpenCL not re-run. |
+| Cross-SF consensus | **CLOSED by downgrading the wording** | "Reopened" overstated n=8, one cluster, one seed. The supported statement is only that VS7's *refutation* was void, so the idea is **UNTESTED**, not reopened. Fixed wherever it appeared. |
 | **The 0.5 Å ambiguity guard** | never swept on any box | Deliberately deferred; needs an independent rationale and fresh systems. |
+
+### 5.3 B1/B2 external validation — box audited, partially re-measured (B3)
+
+**Audit (reading only).** (a) **Box: the same `+20 Å` rule.** `run_tierB.py:82` — *"box from template ligand
+(bbox center + longest extent + 20)"*, `size=max(...)+20`; `astex.py:81` identical. Boxes 29.9–37.2 Å.
+(b) **The comparison arm is genuinely blind**: `dock(..., ref=None)` — the analog's own Meeko pdbqt,
+identical box/receptor/seed, no tether flags, randomised start. *Not* a pre-aligned local search, so the M8
+let-off does not apply. (c) 97/85/97% = success @ 2.0 Å of the docked analog against **its own** reference
+pose, n = 33/33/30 tethered vs 41/41/40 untethered, CPU/CUDA/OpenCL. **`SEED=12345` — a single seed.**
+
+**Verdict: exposed** — same defective box, genuinely blind comparison arm. And single-seeded, so the
+untethered rates additionally carry the ±9-point seed uncertainty VS9 measured; they are reproducible but
+not estimated.
+
+**Re-measured** on the canonical CUDA engine, same seed 12345, same metric, 4 targets × 8 analogs
+(mcl1 excluded per B2: benzene MCS is not a conserved rigid core). Box = same centre, **extent + 5 Å**.
+Data: `results/b3_b1_rerun_tight.csv`.
+
+| target | untethered +20 → +5 | tethered +20 → +5 |
+|---|---|---|
+| cdk2 | 0/8 → 2/8 | 8/8 → 8/8 |
+| thrombin | 1/8 → 0/8 | 7/8 → **4/8** |
+| tyk2 | 3/8 → 3/8 | 8/8 → 8/8 |
+| ptp1b | 1/8 → 2/8 | 7/8 → 7/8 |
+| **POOLED** | **5/32 = 16% → 7/32 = 22%** | **30/32 = 94% → 27/32 = 84%** |
+
+**Most of this gap survives: 78 points → 62 points.** Unlike the PLB headline (49.5 → 25.8) and the
+dispersion ratio (47× → 15.6×), the B1/B2 effect is only modestly box-dependent — the untethered arm is so
+poor on this set that the box barely rescues it. **The claim stands, with the gap restated as ~62 points,
+CUDA, single seed.** Two caveats that matter more than the box: **thrombin's tethered arm drops 7/8 → 4/8**
+(the weak benzene-core target B2 already flagged), and **B1's own `TEST_SET.md` states the design is
+"scaffold-anchored redocking of congeneric analogs, not blind template transfer"** — the analogs' scaffolds
+sit within ~0.03 Å of the template, i.e. the same near-self-tethering caveat as arm C. **CPU and OpenCL were
+not re-run**, so the three-engine form of the claim is not re-verified.
