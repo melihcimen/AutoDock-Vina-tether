@@ -265,40 +265,82 @@ Kept so a fourth one is not discovered by accident. Listed, not acted on.
 | **M8 placement — best-of-5 46%, "competitive with"** | audited for box construction, **never re-measured** | Tethered arm, and tethered arms were measured box-insensitive **on PLB**. Never verified on the ssBind systems. |
 | ~~M8 reproducibility — 9.9×~~ | **CLOSED — removed from the quotable set, not corrected** | It is the std of a *scalar distance*, the wrong statistic for a pose-reproducibility claim, and the right statistic now exists at the right box (§5.2). Retained in §5 with that reasoning; **do not quote 9.9× for anything.** |
 | VS8 prep effect (obabel vs Meeko) | **CLOSED by argument, no measurement** | Meeko is the advisor-sanctioned tool and is canonical on that basis, not on the n=8 comparison. The prep comparison is **descriptive, not load-bearing** — it documents that obabel differs (all-zero charges, one fewer torsion), which is reason enough to prefer Meeko regardless of the frozen-box numbers. No re-run needed. |
-| B1/B2 external 3-engine validation | **AUDITED + PARTIALLY RE-MEASURED — see §5.3** | Same `+20 Å` rule, genuinely blind comparison arm, **single seed**. Re-measured on canonical CUDA at a tight box: the gap narrows but **most of it survives**. CPU and OpenCL not re-run. |
+| B1/B2 external 3-engine validation | **CLOSED — re-measured at a correct box, 5 seeds, all 3 engines (§5.3–5.4)** | Gap ~75 → 49 points; untethered 10% → 38% on CUDA. **Opened a new item:** an unexplained CUDA-only failure on thrombin (3/8 vs 8/8 on CPU and OpenCL). |
 | Cross-SF consensus | **CLOSED by downgrading the wording** | "Reopened" overstated n=8, one cluster, one seed. The supported statement is only that VS7's *refutation* was void, so the idea is **UNTESTED**, not reopened. Fixed wherever it appeared. |
 | **The 0.5 Å ambiguity guard** | never swept on any box | Deliberately deferred; needs an independent rationale and fresh systems. |
+| **CUDA-only thrombin tether failure (3/8 vs 8/8)** | **NEW, open** | Found in B4 Phase 3. Same box, seed and inputs; CPU and OpenCL agree, CUDA does not. Violates the project's 3-engine agreement standard. Not root-caused. |
 
-### 5.3 B1/B2 external validation — box audited, partially re-measured (B3)
+### 5.3 B1/B2 external validation — box audited, re-measured properly (B3 → B4)
 
-**Audit (reading only).** (a) **Box: the same `+20 Å` rule.** `run_tierB.py:82` — *"box from template ligand
-(bbox center + longest extent + 20)"*, `size=max(...)+20`; `astex.py:81` identical. Boxes 29.9–37.2 Å.
-(b) **The comparison arm is genuinely blind**: `dock(..., ref=None)` — the analog's own Meeko pdbqt,
-identical box/receptor/seed, no tether flags, randomised start. *Not* a pre-aligned local search, so the M8
-let-off does not apply. (c) 97/85/97% = success @ 2.0 Å of the docked analog against **its own** reference
-pose, n = 33/33/30 tethered vs 41/41/40 untethered, CPU/CUDA/OpenCL. **`SEED=12345` — a single seed.**
+**Audit.** (a) **Box: the same `+20 Å` rule** — `run_tierB.py:82` *"box from template ligand (bbox center +
+longest extent + 20)"*, `astex.py:81` identical (29.9–37.2 Å). (b) **The comparison arm is genuinely
+blind**: `dock(..., ref=None)`, the analog's own Meeko pdbqt, identical box/receptor/seed, no tether flags —
+*not* a pre-aligned local search, so the M8 let-off does not apply. (c) 97/85/97% = success @ 2.0 Å of the
+docked analog against **its own** reference pose, n = 33/33/30 teth vs 41/41/40 untet, **`SEED=12345`, a
+single seed.** **Verdict: exposed.**
 
-**Verdict: exposed** — same defective box, genuinely blind comparison arm. And single-seeded, so the
-untethered rates additionally carry the ±9-point seed uncertainty VS9 measured; they are reproducible but
-not estimated.
+**B3's first re-measurement is RETRACTED.** It built the box from the *template* extent + 5 Å, repeating
+B1's original error of sizing from the wrong reference set. The geometry gate (VS11 criterion, engine-visible
+pdbqt atoms) shows why:
 
-**Re-measured** on the canonical CUDA engine, same seed 12345, same metric, 4 targets × 8 analogs
-(mcl1 excluded per B2: benzene MCS is not a conserved rigid core). Box = same centre, **extent + 5 Å**.
-Data: `results/b3_b1_rerun_tight.csv`.
+| target | template longest | analogs' union longest | analogs' max interatomic | B3 box | clearance | |
+|---|---|---|---|---|---|---|
+| cdk2 | 10.234 | 10.314 | 12.760 | 15.234 | +2.474 | pass |
+| thrombin | 12.872 | 11.535 | 12.667 | 17.872 | +5.205 | pass |
+| tyk2 | 9.876 | 11.189 | 12.916 | 14.876 | **+1.960** | **FAIL** (< VS11's 2.085 Å floor) |
+| ptp1b | 17.231 | 12.422 | 14.098 | 22.231 | +8.133 | pass |
 
-| target | untethered +20 → +5 | tethered +20 → +5 |
-|---|---|---|
-| cdk2 | 0/8 → 2/8 | 8/8 → 8/8 |
-| thrombin | 1/8 → 0/8 | 7/8 → **4/8** |
-| tyk2 | 3/8 → 3/8 | 8/8 → 8/8 |
-| ptp1b | 1/8 → 2/8 | 7/8 → 7/8 |
-| **POOLED** | **5/32 = 16% → 7/32 = 22%** | **30/32 = 94% → 27/32 = 84%** |
+**B3's "78 → 62 points, most survives" is withdrawn.** Note the gate did *not* support the hypothesis that
+thrombin's tethered drop was clipping — thrombin had the second-largest clearance. See below for what it
+actually was.
 
-**Most of this gap survives: 78 points → 62 points.** Unlike the PLB headline (49.5 → 25.8) and the
-dispersion ratio (47× → 15.6×), the B1/B2 effect is only modestly box-dependent — the untethered arm is so
-poor on this set that the box barely rescues it. **The claim stands, with the gap restated as ~62 points,
-CUDA, single seed.** Two caveats that matter more than the box: **thrombin's tethered arm drops 7/8 → 4/8**
-(the weak benzene-core target B2 already flagged), and **B1's own `TEST_SET.md` states the design is
-"scaffold-anchored redocking of congeneric analogs, not blind template transfer"** — the analogs' scaffolds
-sit within ~0.03 Å of the template, i.e. the same near-self-tethering caveat as arm C. **CPU and OpenCL were
-not re-run**, so the three-engine form of the claim is not re-verified.
+**B4 — re-measured at a box built from the molecules being docked** (analogs' union bbox centre, side =
+analogs' union longest extent + 5 Å; `definitions/b1_union_boxes.txt`). Containment re-checked: all four
+PASS with +2.55 to +3.87 Å. CUDA, **5 seeds** (42, 7, 1234, 99, 2718), same metric.
+Data: `results/b4_b1_rerun_union.csv`.
+
+| target | untethered per-seed /8 | pooled | tethered per-seed /8 | pooled |
+|---|---|---|---|---|
+| cdk2 | 1 1 2 1 2 | 7/40 = 18% | 8 8 8 8 8 | **40/40 = 100%** |
+| thrombin | 0 1 0 1 1 | 3/40 = 8% | 3 6 5 6 4 | **24/40 = 60%** |
+| tyk2 | 7 7 4 4 5 | 27/40 = 68% | 8 8 8 8 8 | **40/40 = 100%** |
+| ptp1b | 6 4 5 2 7 | 24/40 = 60% | 7 7 7 7 7 | **35/40 = 88%** |
+| **POOLED** | | **61/160 = 38%** (spread **21.9** pts) | | **139/160 = 87%** (spread 9.4 pts) |
+
+Three boxes side by side (CUDA): untethered **10% (+20 Å, 1 seed) → 16% (B3) → 38% (union, 5 seeds)**;
+tethered **85% → 94% → 87%**. **The gap narrows from ~75 to 49 points.** The untethered arm's 21.9-point
+seed spread also shows B1's single-seed untethered rates were never estimates.
+
+**Is the tethered arm box-insensitive? Yes on 3 of 4 targets** (cdk2 100%, tyk2 100%, ptp1b 88% — 115/120 =
+96%, consistent with PLB's ±1 point). The pooled 87% is dragged down entirely by thrombin, and that turns
+out not to be a box effect at all:
+
+### 5.4 A three-engine disagreement on thrombin — CUDA only
+
+Phase 3 re-ran all three engines at the corrected box, **seed 42** (one seed is sufficient because the
+question is engine *agreement*, not effect size). Tethered arm, per target:
+
+| target | CPU | CUDA | OpenCL |
+|---|---|---|---|
+| cdk2 | 8/8 | 8/8 | 8/8 |
+| **thrombin** | **8/8** | **3/8** | **8/8** |
+| tyk2 | 8/8 | 8/8 | 8/8 |
+| ptp1b | 7/8 | 7/8 | 7/8 |
+| **pooled** | 31/32 = 97% | 26/32 = 81% | 31/32 = 97% |
+
+Untethered, same seed: CPU 62%, CUDA 44%, OpenCL 59% — so B1's headline that *"untethered swings by engine
+(54/10/40)"* was substantially a box artifact; **CUDA's catastrophic 10% becomes 44%** at a defensible box,
+and the engines' untethered rates are far closer than reported.
+
+**The engines agree exactly on three targets and disagree only on thrombin, where CUDA gets 3/8 against
+8/8 on both other engines** — same box, same seed, same inputs, same 6-atom benzene tether. This is a
+**CUDA-specific defect, not a property of the tether and not a box effect**, and it violates the project's
+own 3-engine agreement standard (0.044–0.065 Å elsewhere). It is **unexplained and not root-caused here**;
+thrombin's 6-atom benzene core is the weakest scaffold in the set, which B2 had already flagged as a
+degradation case, but that is a correlation, not a diagnosis. **Until it is resolved, quote the tethered
+B1/B2 result as CPU/OpenCL 97% with CUDA 81% and the thrombin discrepancy stated.**
+
+**Standing method rule adopted from this episode:** *any box in this project is built from the extent of
+**the molecules being docked**, never from a template or reference ligand, and every box passes the
+rotational containment check (side ≥ max interatomic distance, with ≥ ~2 Å clearance) before use.* That
+rule would have caught both B1's original box and B3's correction of it.
