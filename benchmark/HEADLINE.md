@@ -149,7 +149,7 @@ blind.
 | **VS12 "arm D becomes distinguishable from blind at ≥ 0.75 Å (p = 0.031)"** | **RETRACTED** | Uncorrected, and its tolerance level was selected after seeing the sweep. Family = 4 distinct tolerances × 2 bases; Bonferroni/Holm α = 0.0125 (fallback only) or 0.00625 (full family). 0.031 fails both. **Arm D is not distinguishable from blind at any setting.** |
 | **VS12 "the resolve guard is anti-correlated with success"** | **RETRACTED (direction only)** | 76.0% vs 80.0% on n = 275 is z = 0.80, **p = 0.43**. The correct statement is that the guard carries **no information** about transfer success. The conclusion that it is useless as a filter stands. |
 | **M8 "competitive with / indistinguishable from" the ssBind reference tools; best-of-5 46%** | **STANDS — with a noted, unverified assumption** | M8's `paper/METHODS.md` builds the box as *"centre = geometric midpoint of B_aligned.mol2; size = longest atom extent + 20 Å"* — the same +20 Å construction VS10 found defective. But **the placement figure comes from the tethered arm, and VS10 measured tethered arms as box-insensitive (±1 point)**, so the box defect does not obviously reach it. Not marked provisional. **Caveat: box-insensitivity was measured on the PLB systems, not on the ssBind systems, and has not been directly verified there.** Note also that if the tethered arm is box-insensitive, a correction would not move this number **in either direction** — an earlier version of this row argued the correction "could only weaken it", which does not follow and is withdrawn. |
-| **M8 reproducibility: tethered 0.013 Å vs untethered 0.131 Å, ratio 9.9×, Wilcoxon p = 0.0013** | **STANDS as stated — but it is not a pose-reproducibility claim, and its ratio is an upper bound** | This is the arm-pair that actually contains an untethered arm, so it is the one exposed. Two corrections. **(i) VS12's reasoning that it is safe because it is "within-box paired" was wrong** and is withdrawn: pairing controls for *system* effects, not for an arm's differential sensitivity to box size — precisely the error VS10 diagnosed on PLB, where one box served both arms and the gap still inflated by 25 points. The correct statement is directional: an oversized box gives the *untethered* arm more room to wander between seeds, so **9.9× is an upper bound** on the true ratio. **(ii) The quantity is narrower than "reproducibility" suggests** — see the reconciliation note below. |
+| **M8 reproducibility: tethered 0.013 Å vs untethered 0.131 Å, ratio 9.9×, Wilcoxon p = 0.0013** | **STANDS as stated — but it is not a pose-reproducibility claim, and its ratio is an upper bound** | This is the arm-pair that actually contains an untethered arm, so it is the one exposed. Two corrections. **(i) VS12's reasoning that it is safe because it is "within-box paired" was wrong** and is withdrawn: pairing controls for *system* effects, not for an arm's differential sensitivity to box size — precisely the error VS10 diagnosed on PLB, where one box served both arms and the gap still inflated by 25 points. **The direction of the bias in 9.9× is NOT determined.** Two known effects push opposite ways and neither has been quantified: the oversized box *inflates* the ratio (the untethered arm has more room to wander), while the scalar-distance metric *deflates* it (poses equidistant from the reference on opposite sides contribute zero, hiding untethered dispersion). M8's box was also centred on the aligned pose, where the box effect appears to have been small. The earlier "9.9× is an upper bound" wording was a one-directional claim of the same species as "anti-correlated", and is withdrawn. **(ii) The quantity is narrower than "reproducibility" suggests** — see §5.1. |
 | **VS11 "`--tether_resolve_tol` missing from CUDA is a defect whose repair would favour the project"** | **RETRACTED (framing)** | Wrong in both directions. The CPU default is *also* 0.3, so CUDA was not behaving differently; and the guard is a **filter**, not a bug. VS12 ported the flag and swept it rather than choosing a value. The filter turns out to be anti-correlated with success (§4.3), which no single chosen setting would have revealed. |
 | **VS6 "zero ligands made worse"** | **PARTLY REINSTATED** | False as originally stated (VS9 found c = 10, VS10 c = 18, VS11 c = 26 on the **strict** basis). It **is** true on the **fallback** basis for arm C: **c = 0**. Quote it only with the basis attached. |
 | **VS6 "CUDA has no `--seed`"** | **RETRACTED** | Wrong. `--seed` already existed; the check ran the wrong binary path and read empty `--help` output as an absent flag. CUDA is bitwise reproducible when seeded. |
@@ -180,7 +180,33 @@ untethered implies a near-native/local-search regime"), and that reading is conf
 dispersion. Two poses on opposite sides of B, equidistant from it, contribute **zero** to M8's statistic
 while being far apart. So **M8's 9.9× is a ratio of scalar-distance stabilities, not of pose
 reproducibility** — the stronger-sounding reading. VS7 Phase E's 47× is the pose-dispersion measurement,
-and it is the one to cite when the claim is "the tether makes docking reproducible".
+and it is the one to cite when the claim is "the tether makes docking reproducible" — **but only at the
+value re-measured below, not at its original 47×.**
+
+### 5.2 Pose reproducibility, re-measured at the canonical tight box (VS13)
+
+VS7 Phase E's 47× was itself measured in the **frozen** box, the same defect this audit existed to find.
+Re-measured with VS7's exact design — 3 pilot clusters, members 2..8, crystal-template tether vs blind,
+**seeds 1–5**, metric = per-ligand **mean pairwise in-place core RMSD over the 10 seed pairs** — changing
+only the box. Per-ligand table: `results/vs13_pose_dispersion_tight.csv`.
+
+| cluster | blind (tight) | tethered (tight) | ratio | frozen (VS7 Phase E) |
+|---|---|---|---|---|
+| cdk8 | 2.330 Å (n=7) | 0.143 Å (n=6) | 16.3× | 3.135 / 0.116 / 27.0× |
+| p38 | 1.081 Å (n=7) | 0.181 Å (n=7) | **6.0×** | 3.728 / 0.098 / 38.1× |
+| eg5 | 2.574 Å (n=7) | 0.063 Å (n=7) | 40.5× | 5.051 / 0.043 / 116.9× |
+| **POOLED** | **1.995 Å (n=21)** | **0.128 Å (n=20)** | **15.6×** | 3.971 / 0.084 / **47.1×** |
+
+**Only about a third of the 47× survives.** Blind pose dispersion **halves** at the tight box
+(3.971 → 1.995 Å) while tethered dispersion is essentially flat (0.084 → 0.128 Å), so the ratio falls to
+**15.6×**. **The reproducibility claim was substantially a box artifact too — 15.6× is the number that goes
+in the paper, not 47×.** p38 is the worst case, collapsing 38.1× → 6.0×.
+
+**What survives regardless of box: the tethered arm's absolute stability.** Mean pairwise core RMSD across
+seeds is **0.084 Å frozen and 0.128 Å tight** — sub-0.2 Å in both, on every one of the 20 ligands
+(range 0.017–0.320 Å). *Tethered poses are seed-stable in absolute terms* is a claim that does not depend on
+any ratio, on the box, or on the blind arm's behaviour, and it is the form in which this result should be
+stated.
 
 ## 6. Honest limitations that belong in any write-up
 
@@ -215,3 +241,16 @@ and it is the one to cite when the claim is "the tether makes docking reproducib
 | 6 | **No enrichment claim.** This is pose reproduction on known binders, not virtual-screening enrichment. | Conceded. No AUC, no EF, no decoys. Nothing here says the method enriches actives, and no such claim is made. |
 | 7 | **No flexible-receptor systems.** All docking is rigid-receptor. | Conceded. Every result is conditional on rigid receptors; induced fit is untested. |
 | 8 | **No head-to-head against the reference paper.** | Conceded. No copy of the ssBind reference is on this machine, its box protocol is unknown, and we do not guess it. Comparisons are internal only. |
+
+## 8. Claims NOT re-measured or re-audited since the box change
+
+Kept so a fourth one is not discovered by accident. Listed, not acted on.
+
+| claim | status | why it is exposed |
+|---|---|---|
+| **M8 placement — best-of-5 46%, "competitive with"** | audited for box construction, **never re-measured** | Tethered arm, and tethered arms were measured box-insensitive **on PLB**. Never verified on the ssBind systems. |
+| **M8 reproducibility — 9.9×, Wilcoxon p = 0.0013** | audited, **never re-measured**; bias direction undetermined | Contains an untethered arm docked in a +20 Å box. VS13 shows the analogous PLB ratio loses two-thirds of its value at a tight box. |
+| **VS8 prep effect (obabel vs Meeko: 0, +1, −2, 0)** | measured in the **frozen box**, never re-measured | n = 8 per cell in the defective box. The −2 sits in the canonical cell, so the justification for Meeko-as-canonical rests on a frozen-box measurement. |
+| **B1/B2 external 3-engine validation** (tethered 97/85/97% vs untethered 54/10/40%; Astex 34-structure re-dock; blind analog transfer) | **never re-audited for box construction at all** | Its untethered arms are exactly the kind VS10 showed are box-suppressed, and its headline is an untethered-vs-tethered gap. Box construction not yet determined. **Largest unexamined item on this list.** |
+| **Cross-SF consensus "reopened"** (VS9 Phase 3: vinardo 7/8 in a tight box) | measured at a tight box, but **n = 8, one cluster, one seed** | Not box-exposed; simply far too small to carry the conclusion drawn from it. |
+| **The 0.5 Å ambiguity guard** | never swept on any box | Deliberately deferred; needs an independent rationale and fresh systems. |
