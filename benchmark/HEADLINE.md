@@ -101,28 +101,41 @@ answer.** The whole curve (VS12; 5 seeds, 63 ligands per cell):
 Arm C over the same sweep is **nearly flat** (refused 11% → 8%, fallback 92.7% → 93.0%, c = 0 throughout):
 **the guard costs almost nothing when the template is good, and a great deal when it is not.**
 
-**The 0.3 default is not a useful filter.** Ligands it *admitted* succeed at **76.0%** (114/150); ligands it
-*rejected* but that resolve at 1.0 succeed at **80.0%** (100/125). It is anti-correlated with the outcome it
-is supposed to predict. The curve **saturates at 0.75–1.0** because a *separate*, still hard-coded **0.5 Å
-ambiguity guard** (nearest vs second-nearest atom) becomes binding.
+**The 0.3 default carries no information about whether a transfer succeeds.** Ligands it *admitted* succeed
+at **76.0%** (114/150); ligands it *rejected* but that resolve at 1.0 succeed at **80.0%** (100/125). That
+4-point difference is **not significant**: two-proportion z-test, pooled p̂ = 0.778, SE = 0.050,
+**z = 0.80, p = 0.43**. Admitted and rejected ligands succeed at statistically indistinguishable rates, so
+**the guard is useless as a filter** — it discriminates nothing. (An earlier draft called it
+"anti-correlated with success"; the direction claim is not supported by n = 275 and has been withdrawn. The
+uselessness conclusion is unchanged.) The curve **saturates at 0.75–1.0** because a *separate*, still
+hard-coded **0.5 Å ambiguity guard** (nearest vs second-nearest atom) becomes binding.
 
-**Majority-vote, paired against blind (63 independent ligands):**
+**Majority-vote, paired against blind (63 independent ligands).** *Multiplicity:* the sweep runs
+**4 distinct tolerance levels** (1.0 and 1.5 are identical rows) **× 2 accounting bases = 8 distinct
+tests**, and the tolerance level quoted below **was chosen after seeing the sweep**, so no p-value here may
+be read at a nominal α = 0.05. Bonferroni/Holm across the 4 distinct **fallback** tests alone gives
+**α = 0.0125**; across the full family of 8, **α = 0.00625**.
 
-| | strict | | fallback | |
+| | | uncorrected p | corrected α | passes? |
 |---|---|---|---|---|
-| | success, b/c | p | success, b/c | p |
-| **tol 0.3** | 33.3%, b=4 **c=21** | 0.0009 *(harmful)* | 63.5%, b=4 c=2 | **0.688 — indistinguishable from blind** |
-| **tol 1.0** | 69.8%, b=14 c=8 | 0.286 (ns) | **76.2%**, b=14 c=4 | **0.031** |
+| **tol 0.3** strict | 33.3%, b=4 **c=21** | 0.0009 | 0.00625 | **yes — significantly harmful** |
+| **tol 0.3** fallback | 63.5%, b=4 c=2 | 0.688 | 0.0125 | no |
+| **tol 1.0** strict | 69.8%, b=14 c=8 | 0.286 | 0.00625 | no |
+| **tol 1.0** fallback | **76.2%**, b=14 c=4 | 0.031 | 0.0125 | **no** |
 
-**At the shipped 0.3 default, arm D is statistically indistinguishable from blind docking.** It becomes
-distinguishable only once the guard is loosened to ≥ 0.75, and then only on the fallback accounting.
+**Arm D is not distinguishable from blind docking at any resolve-guard setting once multiplicity is
+accounted for.** The best cell (0.031) does not survive even the most permissive family of 4, and it sits
+on 18 discordant ligands with a post-hoc-selected tolerance. The only surviving significant result in arm D
+is the *negative* one: at the shipped 0.3 default, strict accounting, it is significantly **worse** than
+blind.
 
 ### 4.4 One-line summary
 
 > Blind **54–59%** depending on box. With a validated crystal template, **93%** — 0 ligands made worse,
 > p = 9.5 × 10⁻⁷ — but that is substituent placement given a near-exact core, not general docking. With a
-> template chosen automatically, **indistinguishable from blind at the default resolve guard (p = 0.69)**,
-> rising to **76% (p = 0.031) only when the guard is loosened to ≥ 0.75 Å**.
+> template chosen automatically, **not distinguishable from blind docking at any resolve-guard setting**
+> once multiplicity is accounted for; at the shipped default it is significantly *worse* than blind on
+> strict accounting.
 
 ## 5. SUPERSEDED NUMBERS — do not quote these
 
@@ -133,6 +146,9 @@ distinguishable only once the guard is loosened to ≥ 0.75, and then only on th
 | **VS10 "58% blind vs 84% template"** | **REVISED** | Box and blind number stand (59% on the arm C/D ligand set). The template numbers are superseded by VS11's five-seed values; VS10's arm C/D used a single seed for D and a different tether-input route. |
 | **VS10 "arm D fallback 60% vs blind 58% — no benefit"** | **REVISED** | One seed, and the weaker fixed-template variant, at its worst seed. But its *conclusion* was closer to right than VS11's — see the next row. |
 | **VS11 "arm D beats blind by +7.0 points"** | **RETRACTED** | Pooled 5 seeds × 63 ligands and treated 315 repeated measures as independent. On 63 independent majority-vote outcomes the same comparison is b = 4, c = 2, **p = 0.688 — indistinguishable from blind**. |
+| **VS12 "arm D becomes distinguishable from blind at ≥ 0.75 Å (p = 0.031)"** | **RETRACTED** | Uncorrected, and its tolerance level was selected after seeing the sweep. Family = 4 distinct tolerances × 2 bases; Bonferroni/Holm α = 0.0125 (fallback only) or 0.00625 (full family). 0.031 fails both. **Arm D is not distinguishable from blind at any setting.** |
+| **VS12 "the resolve guard is anti-correlated with success"** | **RETRACTED (direction only)** | 76.0% vs 80.0% on n = 275 is z = 0.80, **p = 0.43**. The correct statement is that the guard carries **no information** about transfer success. The conclusion that it is useless as a filter stands. |
+| **M8 "competitive with / indistinguishable from" the ssBind reference tools; best-of-5 46%** | **PROVISIONAL — pending re-run** | Audited in this pass: M8's `paper/METHODS.md` specifies the box as *"centre = geometric midpoint of B_aligned.mol2; size = longest atom extent + 20 Å"*, i.e. **the same +20 Å construction VS10 showed suppresses the untethered/blind arm by ~25 points** while leaving tethered arms untouched. The 35-system placement figures were therefore measured in boxes with the identical defect that cost VS9 its baseline. Not re-run here. The **reproducibility/variance** result (paired Wilcoxon p = 0.0013, std ratio ~10×) is a within-box paired comparison and is **not** affected. |
 | **VS11 "`--tether_resolve_tol` missing from CUDA is a defect whose repair would favour the project"** | **RETRACTED (framing)** | Wrong in both directions. The CPU default is *also* 0.3, so CUDA was not behaving differently; and the guard is a **filter**, not a bug. VS12 ported the flag and swept it rather than choosing a value. The filter turns out to be anti-correlated with success (§4.3), which no single chosen setting would have revealed. |
 | **VS6 "zero ligands made worse"** | **PARTLY REINSTATED** | False as originally stated (VS9 found c = 10, VS10 c = 18, VS11 c = 26 on the **strict** basis). It **is** true on the **fallback** basis for arm C: **c = 0**. Quote it only with the basis attached. |
 | **VS6 "CUDA has no `--seed`"** | **RETRACTED** | Wrong. `--seed` already existed; the check ran the wrong binary path and read empty `--help` output as an absent flag. CUDA is bitwise reproducible when seeded. |
