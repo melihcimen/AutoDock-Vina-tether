@@ -74,11 +74,8 @@ reporting it is the conservative choice for this project's claim**.
 Majority-vote baseline on the 63-ligand template-arm set: **38/63 = 60.3%**. Rigid-core 72%. Blind is *not*
 site-naive — see §6.
 
-> **⚠ The blind baseline is also ENGINE-dependent, and every number above was produced on CUDA.** At seed 42
-> the same blind arm scores **CPU 71% / CUDA 60% / OpenCL 79%**, with CUDA the low outlier on syk and pde2
-> (§5.5). Since the tethered arm is engine-identical, this makes the blind→template **gap overstated** —
-> 24 points on CUDA against 13 on CPU and 5 on OpenCL. **Do not quote a gap until the blind baseline has
-> been re-measured across engines and seeds.** The arm C numbers in §4.2 are unaffected.
+> **⚠ SUPERSEDED BY §5.6.** The blind arm was never converged in any dimension. At a demonstrated plateau
+> (CPU `--exhaustiveness 16`) it scores **76.4%**, not 58.9%. **Quote §5.6, not this line.**
 
 ### 4.2 With a validated template (arm C — template is a crystal pose)
 
@@ -154,6 +151,7 @@ blind.
 |---|---|---|
 | **VS6 "28% blind vs 96% template"** | **RETRACTED** | Run **unseeded**; poses permanently unreproducible. 28% sat near the bottom of the blind seed range, and 96% dropped non-alignable members from the denominator. Both halves flattered the result. |
 | **VS9 "35% blind vs 85% template"** | **RETRACTED** | Measured in the frozen 37 Å box, which was 90–95% empty and suppressed the blind arm by ~25 points. The template arm was box-insensitive, so the gap was inflated. |
+| **Every blind-arm number produced at default search budget (VS9 35%, VS10/VS11 58.9%, VS12's 60.3% majority-vote)** | **SUPERSEDED** | All measured at an unconverged search budget on CUDA. The converged CPU baseline is **76.4%** (§5.6), which cuts the headline gap from 25.1 to 7.6 points and removes significance from the strict comparison (p = 0.61). |
 | **VS10 "58% blind vs 84% template"** | **REVISED** | Box and blind number stand (59% on the arm C/D ligand set). The template numbers are superseded by VS11's five-seed values; VS10's arm C/D used a single seed for D and a different tether-input route. |
 | **VS10 "arm D fallback 60% vs blind 58% — no benefit"** | **REVISED** | One seed, and the weaker fixed-template variant, at its worst seed. But its *conclusion* was closer to right than VS11's — see the next row. |
 | **VS11 "arm D beats blind by +7.0 points"** | **RETRACTED** | Pooled 5 seeds × 63 ligands and treated 315 repeated measures as independent. On 63 independent majority-vote outcomes the same comparison is b = 4, c = 2, **p = 0.688 — indistinguishable from blind**. |
@@ -408,3 +406,61 @@ actuals; **tether loss** — tether records constant across box sizes; **search 
 and `bfgs_steps` 18 identical at 16.535 and 32.872 Å. The remaining hypothesis is a **box-coupled sampling
 or initialisation deficiency on the CUDA Monte Carlo path**. Deliberately **not fixed**: a fix designed
 before the mechanism is understood is how the RILC-BFGS attempts failed.
+
+### 5.6 The converged blind baseline (B6) — most of the headline effect does not survive
+
+**The blind arm had never been converged in any dimension**: VS10 found it monotonic in box volume and
+still climbing at depth 48, VS11 found its seed spread scaling with box, §5.5 found a 19-point engine
+spread. The tethered arm is insensitive to all three. Every gap this project has quoted was therefore a
+converged number minus an unconverged one. Data: `results/b6_convergence.csv`.
+
+**Phase 1 — the plateau is `--exhaustiveness 16`, demonstrated not assumed.** CPU, blind, tight box,
+3 clusters. *Declared reduction: 5 seeds at 8 and 16, **3 seeds at 32 and 64** (5 seeds everywhere projected
+~5.6 h from a measured 10:35 per cluster-seed at 64).*
+
+| cluster | exh 8 | exh 16 | exh 32 | exh 64 |
+|---|---|---|---|---|
+| **syk** | 30/40 = 75% (spread **25.0**) | 35/40 = 88% (spread **0.0**) | 21/24 = 88% (0.0) | 21/24 = 88% (0.0) |
+| pde2 | 40/40 = 100% (0.0) | 100% | 100% | 100% |
+| tnks2 | 40/40 = 100% (0.0) | 100% | 100% | 100% |
+
+Success stops rising at 16 and the seed spread collapses to **zero** and stays there through 64.
+
+**Phase 2 — arm C is budget-insensitive: 105/105 = 100% at both exh 8 and exh 16**, all three clusters.
+The converged-vs-unconverged framing is correct.
+
+**Phase 3 — the converged baseline, 9 clusters, 5 seeds, CPU `--exhaustiveness 16`: 275/360 = 76.4%**, with
+seed spread **0.0 on 7 of 9 clusters** (cdk8 and mcl1 12.5). Per cluster: cdk8 22%, eg5 62%, mcl1 52%,
+p38 88%, pde2 100%, pfkfb3 100%, shp2 75%, syk 88%, tnks2 100%.
+
+**Engine spread at nominal budget 16: CPU 76.4%, OpenCL 75.8%, CUDA 60.0%.** CPU and OpenCL converge to
+within **0.6 points**. CUDA does not move at all (58.9% → 60.0%). **The CUDA defect is NOT demoted to an
+unmatched search budget:** OpenCL uses the *same `--search_depth` flag with the same units* as CUDA and
+reaches 75.8%, so the units argument cannot rescue it. §5.5 stands.
+
+**The recomputed headline, 63 independent majority-vote ligands** (arm C data unchanged; it is
+engine-identical and budget-insensitive):
+
+| | success | vs converged blind | McNemar exact |
+|---|---|---|---|
+| converged blind (CPU exh 16) | **50/63 = 79.4%** | — | — |
+| arm C **strict** | 53/63 = 84.1% | b = 9, c = 6 | **p = 0.607 — not significant** |
+| arm C **fallback** | 59/63 = 93.7% | b = 9, c = 0 | **p = 0.0039** |
+
+**The gap three ways** (pooled, arm C strict 84% against blind):
+
+| blind baseline | value | gap |
+|---|---|---|
+| old CUDA default (the published number) | 58.9% | **25.1 pts** |
+| CPU at default exhaustiveness 8 (seed 42) | 71% | 13 pts |
+| **converged CPU at exhaustiveness 16** | **76.4%** | **7.6 pts** |
+
+**About 30% of the originally claimed effect survives convergence, and on the strict accounting the
+remainder is not statistically distinguishable from blind docking (p = 0.61).** What survives is the
+fallback comparison — 93.7% vs 79.4%, b = 9, c = 0, p = 0.0039 — i.e. **the tether never makes a ligand
+worse, and it recovers ligands blind docking misses, but the margin is now small and the strict form of the
+claim is gone.**
+
+**Standing method rule adopted:** *a blind baseline must be reported at a converged search budget, with the
+setting stated, and the convergence must be **demonstrated** (success flat and seed spread stable across at
+least two further budget doublings) — never assumed from a default.*
