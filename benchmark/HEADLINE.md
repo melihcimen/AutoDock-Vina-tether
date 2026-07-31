@@ -148,7 +148,8 @@ blind.
 | **VS11 "arm D beats blind by +7.0 points"** | **RETRACTED** | Pooled 5 seeds × 63 ligands and treated 315 repeated measures as independent. On 63 independent majority-vote outcomes the same comparison is b = 4, c = 2, **p = 0.688 — indistinguishable from blind**. |
 | **VS12 "arm D becomes distinguishable from blind at ≥ 0.75 Å (p = 0.031)"** | **RETRACTED** | Uncorrected, and its tolerance level was selected after seeing the sweep. Family = 4 distinct tolerances × 2 bases; Bonferroni/Holm α = 0.0125 (fallback only) or 0.00625 (full family). 0.031 fails both. **Arm D is not distinguishable from blind at any setting.** |
 | **VS12 "the resolve guard is anti-correlated with success"** | **RETRACTED (direction only)** | 76.0% vs 80.0% on n = 275 is z = 0.80, **p = 0.43**. The correct statement is that the guard carries **no information** about transfer success. The conclusion that it is useless as a filter stands. |
-| **M8 "competitive with / indistinguishable from" the ssBind reference tools; best-of-5 46%** | **PROVISIONAL — pending re-run** | Audited in this pass: M8's `paper/METHODS.md` specifies the box as *"centre = geometric midpoint of B_aligned.mol2; size = longest atom extent + 20 Å"*, i.e. **the same +20 Å construction VS10 showed suppresses the untethered/blind arm by ~25 points** while leaving tethered arms untouched. The 35-system placement figures were therefore measured in boxes with the identical defect that cost VS9 its baseline. Not re-run here. The **reproducibility/variance** result (paired Wilcoxon p = 0.0013, std ratio ~10×) is a within-box paired comparison and is **not** affected. |
+| **M8 "competitive with / indistinguishable from" the ssBind reference tools; best-of-5 46%** | **STANDS — with a noted, unverified assumption** | M8's `paper/METHODS.md` builds the box as *"centre = geometric midpoint of B_aligned.mol2; size = longest atom extent + 20 Å"* — the same +20 Å construction VS10 found defective. But **the placement figure comes from the tethered arm, and VS10 measured tethered arms as box-insensitive (±1 point)**, so the box defect does not obviously reach it. Not marked provisional. **Caveat: box-insensitivity was measured on the PLB systems, not on the ssBind systems, and has not been directly verified there.** Note also that if the tethered arm is box-insensitive, a correction would not move this number **in either direction** — an earlier version of this row argued the correction "could only weaken it", which does not follow and is withdrawn. |
+| **M8 reproducibility: tethered 0.013 Å vs untethered 0.131 Å, ratio 9.9×, Wilcoxon p = 0.0013** | **STANDS as stated — but it is not a pose-reproducibility claim, and its ratio is an upper bound** | This is the arm-pair that actually contains an untethered arm, so it is the one exposed. Two corrections. **(i) VS12's reasoning that it is safe because it is "within-box paired" was wrong** and is withdrawn: pairing controls for *system* effects, not for an arm's differential sensitivity to box size — precisely the error VS10 diagnosed on PLB, where one box served both arms and the gap still inflated by 25 points. The correct statement is directional: an oversized box gives the *untethered* arm more room to wander between seeds, so **9.9× is an upper bound** on the true ratio. **(ii) The quantity is narrower than "reproducibility" suggests** — see the reconciliation note below. |
 | **VS11 "`--tether_resolve_tol` missing from CUDA is a defect whose repair would favour the project"** | **RETRACTED (framing)** | Wrong in both directions. The CPU default is *also* 0.3, so CUDA was not behaving differently; and the guard is a **filter**, not a bug. VS12 ported the flag and swept it rather than choosing a value. The filter turns out to be anti-correlated with success (§4.3), which no single chosen setting would have revealed. |
 | **VS6 "zero ligands made worse"** | **PARTLY REINSTATED** | False as originally stated (VS9 found c = 10, VS10 c = 18, VS11 c = 26 on the **strict** basis). It **is** true on the **fallback** basis for arm C: **c = 0**. Quote it only with the basis attached. |
 | **VS6 "CUDA has no `--seed`"** | **RETRACTED** | Wrong. `--seed` already existed; the check ran the wrong binary path and read empty `--help` output as an absent flag. CUDA is bitwise reproducible when seeded. |
@@ -157,6 +158,29 @@ blind.
 | **VS8 "prep effect = 0"** | **CORRECTED** | The 2×2×2 is not additive. Across the four {engine × metric} cells the obabel-vs-Meeko effect is 0, +1, **−2**, 0, with the −2 in {CUDA, rigid-core} — the canonical cell. Meeko is canonical; obabel writes all-zero partial charges and one fewer torsion. |
 | **VS5 "template-selection rule generalizes"** | **RETRACTED** | It does not — ~1/5 in VS5, 3/9 in VS6, and VS11 shows it is not even **seed-stable**: 2–4 distinct templates across 5 seeds on every cluster. |
 | **VS4 "tt-crystal 96%, blind 28%"** | **RETRACTED** | Inherited VS6's unseeded run and frozen box. |
+
+### 5.1 Reconciliation: M8's 0.131 Å and VS7 Phase E's 3.97 Å are **not** the same quantity
+
+Recorded so this is never re-litigated. These two numbers look like a 30× contradiction in the same
+measurement under the same defective box. They are not in conflict, for **two independent reasons, either
+of which alone would produce most of the gap**.
+
+| | M8 (Milestone 8) | VS7 Phase E |
+|---|---|---|
+| **untethered / blind arm** | `B.pdbqt`, i.e. the analog **pre-aligned onto the reference scaffold**, docked in a box **centred on that aligned pose** with no tether flags. A global search, but tightly centred on a near-native starting geometry. | Genuinely blind CUDA docking, no tether, no pre-alignment. |
+| **what the number is** | Median over 16 systems of the per-system **standard deviation, across 7 seeds, of the scalar top-1 RMSD-to-B**. | Per-ligand **mean pairwise in-place core RMSD over the 10 seed pairs**, pooled. Explicitly *not* a std. |
+| **n** | 16 systems × 7 seeds; identical quantity for the tethered arm (0.013 Å) | 3 clusters × 7 members × 5 seeds; identical quantity for the tethered arm (0.0842 Å) |
+
+**Verdict: different quantity *and* different starting conditions — not a genuine discrepancy.** VS7's own
+record already flagged it ("metric = mean pairwise … **not std** — note when comparing to M8"; "M8's 0.131 Å
+untethered implies a near-native/local-search regime"), and that reading is confirmed here from M8's
+`METHODS.md`.
+
+**The consequence that matters:** a std of a *scalar distance to a fixed target* is not a measure of pose
+dispersion. Two poses on opposite sides of B, equidistant from it, contribute **zero** to M8's statistic
+while being far apart. So **M8's 9.9× is a ratio of scalar-distance stabilities, not of pose
+reproducibility** — the stronger-sounding reading. VS7 Phase E's 47× is the pose-dispersion measurement,
+and it is the one to cite when the claim is "the tether makes docking reproducible".
 
 ## 6. Honest limitations that belong in any write-up
 
