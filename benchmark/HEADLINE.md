@@ -268,7 +268,7 @@ Kept so a fourth one is not discovered by accident. Listed, not acted on.
 | B1/B2 external 3-engine validation | **CLOSED — re-measured at a correct box, 5 seeds, all 3 engines (§5.3–5.4)** | Gap ~75 → 49 points; untethered 10% → 38% on CUDA. **Opened a new item:** an unexplained CUDA-only failure on thrombin (3/8 vs 8/8 on CPU and OpenCL). |
 | Cross-SF consensus | **CLOSED by downgrading the wording** | "Reopened" overstated n=8, one cluster, one seed. The supported statement is only that VS7's *refutation* was void, so the idea is **UNTESTED**, not reopened. Fixed wherever it appeared. |
 | **The 0.5 Å ambiguity guard** | never swept on any box | Deliberately deferred; needs an independent rationale and fresh systems. |
-| **CUDA-only thrombin tether failure (3/8 vs 8/8)** | **NEW, open** | Found in B4 Phase 3. Same box, seed and inputs; CPU and OpenCL agree, CUDA does not. Violates the project's 3-engine agreement standard. Not root-caused. |
+| **CUDA search deficiency at small boxes** | **NEW, open — scoped, localised, not fixed** | See §5.5. Scope-checked against the PLB headline: **arm C is engine-identical, arm A is not.** |
 
 ### 5.3 B1/B2 external validation — box audited, re-measured properly (B3 → B4)
 
@@ -344,3 +344,61 @@ B1/B2 result as CPU/OpenCL 97% with CUDA 81% and the thrombin discrepancy stated
 **the molecules being docked**, never from a template or reference ligand, and every box passes the
 rotational containment check (side ≥ max interatomic distance, with ≥ ~2 Å clearance) before use.* That
 rule would have caught both B1's original box and B3's correction of it.
+
+### 5.5 Cross-engine scope check on the PLB headline (P1) — and what the CUDA defect is
+
+Every headline number in this project was produced on CUDA alone, so the CUDA/thrombin disagreement had to
+be scoped before it was debugged. Arms A (blind) and C (crystal template), canonical tight box, 9 clusters,
+K=8, **seed 42 only — the question is engine agreement, not effect size.** CUDA rows were re-run on the
+identical inputs and **cross-checked 63/63 against the committed VS12 seed-42 record**.
+Data: `results/p1_cross_engine_scope.csv`.
+
+| cluster | arm A blind CPU/CUDA/OpenCL | arm C template CPU/CUDA/OpenCL |
+|---|---|---|
+| cdk8 | 2 / 2 / 2 | 6 / 6 / 6 |
+| eg5 | 5 / 5 / 6 | 5 / 5 / 5 |
+| mcl1 | 4 / 3 / 4 | 6 / 6 / 6 |
+| p38 | 6 / 5 / 7 | 7 / 7 / 7 |
+| **pde2** | **8 / 5 / 8** | 7 / 7 / 7 |
+| pfkfb3 | 7 / 8 / 8 | 1 / 1 / 1 |
+| shp2 | 6 / 6 / 6 | 7 / 7 / 7 |
+| **syk** | **5 / 1 / 8** | 7 / 7 / 7 |
+| tnks2 | 8 / 8 / 8 | 7 / 7 / 7 |
+| **POOLED** | **51/72 = 71% / 43/72 = 60% / 57/72 = 79%** | **53/63 = 84% on all three** |
+
+**Verdict, in two halves.**
+
+**(a) The tethered arm is clean.** Arm C is **identical on all nine clusters across all three engines**,
+53/63 = 84% each. The claims that rest on it — 93% fallback, b = 21/c = 0, p = 9.5 × 10⁻⁷, and the
+sub-0.2 Å pose stability — are **not engine-contaminated**.
+
+**(b) The blind arm is contaminated, and in the UNFAVOURABLE direction.** CUDA is the low outlier on two
+clusters by more than one ligand against *both* other engines: **syk 1 vs 5 and 8**, **pde2 5 vs 8 and 8**.
+The brief anticipated that a defect depressing the *tethered* arm would mean the headline was understated.
+**That is not what happened.** The defect lands on the *blind* baseline, so the headline gap is
+**overstated**: at seed 42 the blind→crystal-template gap is 24 points on CUDA, **13 points on CPU, and
+5 points on OpenCL.**
+
+**This is the largest outstanding threat to the headline in the project, and it points the wrong way.**
+Two honest qualifiers: this is a **single seed**, and the blind arm swings ~±9 points across seeds
+(VS9/VS10), so any one of those three gap figures is inside the noise band on its own — but the *pattern*
+(CUDA lowest, on the same two clusters, by 3–7 ligands) does not look like seed noise. **The blind baseline
+must be re-measured across engines and seeds before any gap is quoted.** Not done here.
+
+**What the defect is (localised, not fixed).** Same box, same ligand, same tether, same seed
+(thrombin `lig_1a`, 16.535 Å): **CPU −8.864 (RMSD 0.36), OpenCL −8.9 (0.44), CUDA −7.8 (3.59)**. CUDA
+returns a pose **~1.0 kcal/mol worse in its own scoring function**, so this is a **search failure**, not a
+scoring, tether-application or metric difference. It is modulated by box size at a fixed centre:
+
+| box side (Å) | 16.535 | 17.872 | 21.000 | 26.000 | 32.872 |
+|---|---|---|---|---|---|
+| RMSD | **3.59** | 1.25 | 0.58 | 1.45 | 1.22 |
+| affinity | **−7.8** | −8.3 | −8.6 | −7.8 | −8.3 |
+
+Ruled out: **memory errors** — `compute-sanitizer --tool memcheck` reports **0 errors** on a failing case
+(first run of the sanitizer in this project); **silent truncation** — `MAX_NUM_OF_ATOMS` 128 vs 31,
+`MAX_NUM_OF_LIG_TORSION` 48 vs 8, `MAX_NUM_OF_TETHERS` 32 vs 6, `MAX_NUM_OF_RIGID` 48, all far above
+actuals; **tether loss** — tether records constant across box sizes; **search budget** — `search_depth` 15
+and `bfgs_steps` 18 identical at 16.535 and 32.872 Å. The remaining hypothesis is a **box-coupled sampling
+or initialisation deficiency on the CUDA Monte Carlo path**. Deliberately **not fixed**: a fix designed
+before the mechanism is understood is how the RILC-BFGS attempts failed.
