@@ -3,11 +3,16 @@
 **This file is the single source of truth. If a number appears in an older document and not here, it is
 superseded. Every retracted number is listed in §5 with the reason — check §5 before quoting anything.**
 
-Last updated: VS12. Backing data: `results/vs11_blind_three_box.csv` (1080 rows),
+Last updated: VS13. Backing data: `results/vs11_blind_three_box.csv` (1080 rows),
 `results/vs11_arms_tight.csv` (945 rows), `results/vs12_resolve_tol_sweep.csv` (3150 rows),
-`results/vs11_templates_seed*.txt`.
+`results/vs13_pose_dispersion_tight.csv`, `results/vs11_templates_seed*.txt`.
 
-**No measurements remain that would change these conclusions.**
+**VS12 stated "no measurements remain that would change these conclusions". That was wrong, and VS13
+disproved it within one milestone:** re-measuring pose dispersion at the canonical box cut the
+reproducibility ratio from 47× to 15.6×. The claim was made about the *PLB* numbers, which do hold up, but
+it was written into a file that also carries inherited pre-box-change claims. **§8 now lists every claim
+that has not been re-measured since the box change** — that list, not a blanket assurance, is the honest
+statement of what is outstanding.
 
 ---
 
