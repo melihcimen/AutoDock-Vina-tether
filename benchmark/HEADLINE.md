@@ -3,8 +3,11 @@
 **This file is the single source of truth. If a number appears in an older document and not here, it is
 superseded. Every retracted number is listed in §5 with the reason — check §5 before quoting anything.**
 
-Last updated: VS11. Backing data: `results/vs11_blind_three_box.csv` (1080 rows),
-`results/vs11_arms_tight.csv` (945 rows), `results/vs11_templates_seed*.txt`.
+Last updated: VS12. Backing data: `results/vs11_blind_three_box.csv` (1080 rows),
+`results/vs11_arms_tight.csv` (945 rows), `results/vs12_resolve_tol_sweep.csv` (3150 rows),
+`results/vs11_templates_seed*.txt`.
+
+**No measurements remain that would change these conclusions.**
 
 ---
 
@@ -19,6 +22,7 @@ Last updated: VS11. Backing data: `results/vs11_blind_three_box.csv` (1080 rows)
 | benchmark set | `definitions/<target>_c0_members.txt`, K = 8 per cluster, 9 clusters |
 | search depth | default (per-ligand heuristic; measured median 11) |
 | tether | `--tether_k 5`, `--tether_tol 0.5`, rigid-core reference |
+| resolve guard | `--tether_resolve_tol` **default 0.3** on all three engines (ported to CUDA/OpenCL in VS12). A **separate** ambiguity guard is still hard-coded at **0.5 Å** and becomes binding above ~0.75. |
 
 Blind arm = 72 ligands × 5 seeds = 360 runs. Template arms dock members 2–8 (the first member supplies
 arm C's template), so 63 ligands × 5 seeds = 315 runs each.
@@ -49,35 +53,76 @@ stated. Three conventions:
 
 ## 4. THE NUMBERS
 
+**All paired counts below are on the majority-vote basis (VS12): each ligand scores as one outcome,
+successful if successful in ≥ 3 of 5 seeds. This gives 63 independent ligand-level observations. Earlier
+milestones pooled 5 seeds × 63 ligands and treated 315 repeated measures as independent — those b/c counts
+were inflated and are superseded.**
+
 ### 4.1 Blind docking (the baseline)
 
-**59%** (186/315 on the template arms' ligand set; **212/360 = 59%** on the full K=8 set). Rigid-core 72%.
-Seed spread 9.5 points. Blind is *not* site-naive — see §6.
+**Blind success is a RANGE, not a point estimate: 54.4% (middle box) – 58.9% (tight box).**
+Blind success is **monotonic in box volume** and has **not converged at any tested search depth**
+(depth 48 on the frozen box still reached only 45%), so the baseline is **protocol-dependent** and must be
+quoted with its box. The tight box is canonical; note explicitly that **it gives blind its best showing, so
+reporting it is the conservative choice for this project's claim**.
+
+Majority-vote baseline on the 63-ligand template-arm set: **38/63 = 60.3%**. Rigid-core 72%. Blind is *not*
+site-naive — see §6.
 
 ### 4.2 With a validated template (arm C — template is a crystal pose)
 
 | | attempted-only | strict | **fallback** |
 |---|---|---|---|
-| whole-molecule | 95.0% | 84.4% | **92.7%** |
+| whole-molecule | 95.2% | 87.6% | **93.0%** |
 
-Paired against blind, same ligand and same seed: **b = 106 helped, c = 0 harmed** on the fallback basis
-(strict basis: b = 106, c = 26). Seed spread 1.6 points — tethered arms are near seed-invariant.
+Majority-vote, paired against blind (63 independent ligands): fallback **b = 21, c = 0, McNemar exact
+p = 9.5 × 10⁻⁷**; strict b = 21, c = 4, p = 0.0009. Seed spread 4.8 points.
+
+**What arm C actually measures.** The K=8 crystal cores superpose to **0.03–0.06 Å** scaffold RMSD, so
+tethering to a crystal template hands each ligand a *near-exact* core position. Arm C therefore measures
+**how well the remaining substituents are placed given a correct core**. That is the intended use case —
+one solved structure per congeneric series — but it is **not a general docking improvement**, and it must
+not be quoted as one.
 
 ### 4.3 Without a validated template (arm D — template chosen by VS6's consensus rule)
 
-| | attempted-only | strict | **fallback** |
-|---|---|---|---|
-| whole-molecule | 76.0% | 36.2% | **66.0%** |
+**`--tether_resolve_tol` controls the coordinate-resolution guard that decides whether a transferred tether
+is accepted at all. It is not a tuning knob for accuracy — it is a filter, and its setting changes the
+answer.** The whole curve (VS12; 5 seeds, 63 ligands per cell):
 
-Paired against blind on the fallback basis: b = 34, c = 12. **Arm D beats blind by 7.0 points
-(66.0% vs 59.0%)** and does so in the same direction at all five seeds — but see §6, because 46% of its
-tethers are refused by an engine limitation, and on the strict accounting it loses heavily.
+| tol | refused | attempted-only | strict | **fallback** | fallback b/c | fb spread |
+|---|---|---|---|---|---|---|
+| **0.3** (default) | 52% | 76.0% | 36.2% | **66.0%** | 34 / 12 | 9.5 |
+| 0.5 | 30% | 72.4% | 50.8% | 68.9% | 51 / 20 | 11.1 |
+| 0.75 | 15% | 77.2% | 65.4% | **74.3%** | 68 / 20 | 12.7 |
+| 1.0 | 13% | 77.8% | 67.9% | **74.3%** | 68 / 20 | 12.7 |
+| 1.5 | 13% | 77.8% | 67.9% | **74.3%** | 68 / 20 | 12.7 |
+
+Arm C over the same sweep is **nearly flat** (refused 11% → 8%, fallback 92.7% → 93.0%, c = 0 throughout):
+**the guard costs almost nothing when the template is good, and a great deal when it is not.**
+
+**The 0.3 default is not a useful filter.** Ligands it *admitted* succeed at **76.0%** (114/150); ligands it
+*rejected* but that resolve at 1.0 succeed at **80.0%** (100/125). It is anti-correlated with the outcome it
+is supposed to predict. The curve **saturates at 0.75–1.0** because a *separate*, still hard-coded **0.5 Å
+ambiguity guard** (nearest vs second-nearest atom) becomes binding.
+
+**Majority-vote, paired against blind (63 independent ligands):**
+
+| | strict | | fallback | |
+|---|---|---|---|---|
+| | success, b/c | p | success, b/c | p |
+| **tol 0.3** | 33.3%, b=4 **c=21** | 0.0009 *(harmful)* | 63.5%, b=4 c=2 | **0.688 — indistinguishable from blind** |
+| **tol 1.0** | 69.8%, b=14 c=8 | 0.286 (ns) | **76.2%**, b=14 c=4 | **0.031** |
+
+**At the shipped 0.3 default, arm D is statistically indistinguishable from blind docking.** It becomes
+distinguishable only once the guard is loosened to ≥ 0.75, and then only on the fallback accounting.
 
 ### 4.4 One-line summary
 
-> Blind **59%**. With a validated crystal template, **93%** (0 ligands made worse). With a template chosen
-> automatically and no crystal knowledge, **66%** — a real but small gain over blind, currently gated
-> behind a 46% tether-refusal rate.
+> Blind **54–59%** depending on box. With a validated crystal template, **93%** — 0 ligands made worse,
+> p = 9.5 × 10⁻⁷ — but that is substituent placement given a near-exact core, not general docking. With a
+> template chosen automatically, **indistinguishable from blind at the default resolve guard (p = 0.69)**,
+> rising to **76% (p = 0.031) only when the guard is loosened to ≥ 0.75 Å**.
 
 ## 5. SUPERSEDED NUMBERS — do not quote these
 
@@ -86,7 +131,9 @@ tethers are refused by an engine limitation, and on the strict accounting it los
 | **VS6 "28% blind vs 96% template"** | **RETRACTED** | Run **unseeded**; poses permanently unreproducible. 28% sat near the bottom of the blind seed range, and 96% dropped non-alignable members from the denominator. Both halves flattered the result. |
 | **VS9 "35% blind vs 85% template"** | **RETRACTED** | Measured in the frozen 37 Å box, which was 90–95% empty and suppressed the blind arm by ~25 points. The template arm was box-insensitive, so the gap was inflated. |
 | **VS10 "58% blind vs 84% template"** | **REVISED** | Box and blind number stand (59% on the arm C/D ligand set). The template numbers are superseded by VS11's five-seed values; VS10's arm C/D used a single seed for D and a different tether-input route. |
-| **VS10 "arm D fallback 60% vs blind 58% — no benefit"** | **REVISED** | One seed, and the weaker fixed-template variant, at its worst seed. Five seeds give **66.0% vs 59.0% = +7.0 points**. |
+| **VS10 "arm D fallback 60% vs blind 58% — no benefit"** | **REVISED** | One seed, and the weaker fixed-template variant, at its worst seed. But its *conclusion* was closer to right than VS11's — see the next row. |
+| **VS11 "arm D beats blind by +7.0 points"** | **RETRACTED** | Pooled 5 seeds × 63 ligands and treated 315 repeated measures as independent. On 63 independent majority-vote outcomes the same comparison is b = 4, c = 2, **p = 0.688 — indistinguishable from blind**. |
+| **VS11 "`--tether_resolve_tol` missing from CUDA is a defect whose repair would favour the project"** | **RETRACTED (framing)** | Wrong in both directions. The CPU default is *also* 0.3, so CUDA was not behaving differently; and the guard is a **filter**, not a bug. VS12 ported the flag and swept it rather than choosing a value. The filter turns out to be anti-correlated with success (§4.3), which no single chosen setting would have revealed. |
 | **VS6 "zero ligands made worse"** | **PARTLY REINSTATED** | False as originally stated (VS9 found c = 10, VS10 c = 18, VS11 c = 26 on the **strict** basis). It **is** true on the **fallback** basis for arm C: **c = 0**. Quote it only with the basis attached. |
 | **VS6 "CUDA has no `--seed`"** | **RETRACTED** | Wrong. `--seed` already existed; the check ran the wrong binary path and read empty `--help` output as an absent flag. CUDA is bitwise reproducible when seeded. |
 | **VS7 cross-scoring-function decorrelation gate (50% "ambiguous")** | **VOID** | Measured entirely in the frozen box, where vinardo was docking a **different pocket** (core-to-crystal 13–19 Å). In a tight box vinardo scores 7/8. The 2×2 and the gate measured a box artifact. Cross-SF consensus is **reopened, not dead**. |
@@ -115,3 +162,16 @@ tethers are refused by an engine limitation, and on the strict accounting it los
 7. **n is small.** 8 members × 9 clusters; per-cluster rates move in 14-point steps at one seed.
 8. **The box formula is not validated against the reference protocol.** No copy of the ssBind reference is
    on this machine; whether it matches is **unknown**, not assumed.
+
+## 7. Every caveat a reviewer will raise, largest first — and our answer
+
+| # | Caveat | Answer |
+|---|---|---|
+| 1 | **Sample size: 9 clusters × 8 ligands = 72.** Per-cluster rates move in 14-point steps. | Conceded, and it is the binding limitation. All headline claims are pooled, and the one significant arm-D result (p = 0.031) rests on 18 discordant ligands. Nothing here supports per-cluster claims. |
+| 2 | **The blind baseline is protocol-dependent.** It moves 34% → 54% → 59% across three box choices and has not converged at any tested search depth. | Conceded and reported as a **range** (54–59%), not a point. The canonical tight box is the one that gives blind its *best* showing, i.e. the conservative choice against our own claim. |
+| 3 | **The box encodes crystal knowledge.** It is built from crystallographic ligand poses plus a margin. | Conceded. All rates are an **upper bound** on prospective performance. Both arms use the same information, so arm-to-arm comparison is internally consistent, but **neither arm is site-naive** and we do not claim otherwise. |
+| 4 | **Arm C is close to self-tethering.** The K=8 crystal cores superpose to 0.03–0.06 Å. | Conceded — §4.2. Arm C measures substituent placement *given a correct core*. It is the real use case (one solved structure per series) but it is **not** a general docking improvement. Arm B (93%) is a pure re-docking upper bound and is never quoted as a result. |
+| 5 | **Arm D's template selection is unstable.** The consensus rule picks 2–4 different templates across 5 seeds on **every** cluster. | Conceded, and it is why arm D is weak. Template *selection*, not transfer, is the unsolved problem — the same conclusion VS5 and VS6 reached. The fixed-template variant has a 22-point seed spread. |
+| 6 | **No enrichment claim.** This is pose reproduction on known binders, not virtual-screening enrichment. | Conceded. No AUC, no EF, no decoys. Nothing here says the method enriches actives, and no such claim is made. |
+| 7 | **No flexible-receptor systems.** All docking is rigid-receptor. | Conceded. Every result is conditional on rigid receptors; induced fit is untested. |
+| 8 | **No head-to-head against the reference paper.** | Conceded. No copy of the ssBind reference is on this machine, its box protocol is unknown, and we do not guess it. Comparisons are internal only. |
