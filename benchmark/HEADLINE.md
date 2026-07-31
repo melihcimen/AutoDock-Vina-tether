@@ -74,6 +74,12 @@ reporting it is the conservative choice for this project's claim**.
 Majority-vote baseline on the 63-ligand template-arm set: **38/63 = 60.3%**. Rigid-core 72%. Blind is *not*
 site-naive — see §6.
 
+> **⚠ The blind baseline is also ENGINE-dependent, and every number above was produced on CUDA.** At seed 42
+> the same blind arm scores **CPU 71% / CUDA 60% / OpenCL 79%**, with CUDA the low outlier on syk and pde2
+> (§5.5). Since the tethered arm is engine-identical, this makes the blind→template **gap overstated** —
+> 24 points on CUDA against 13 on CPU and 5 on OpenCL. **Do not quote a gap until the blind baseline has
+> been re-measured across engines and seeds.** The arm C numbers in §4.2 are unaffected.
+
 ### 4.2 With a validated template (arm C — template is a crystal pose)
 
 | | attempted-only | strict | **fallback** |
