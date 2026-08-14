@@ -3,7 +3,7 @@
 **This file is the single source of truth. If a number appears in an older document and not here, it is
 superseded. Every retracted number is listed in §5 with the reason — check §5 before quoting anything.**
 
-Last updated: VS13. Backing data: `results/vs11_blind_three_box.csv` (1080 rows),
+Last updated: B7. Backing data: `results/b6_convergence.csv`, `results/vs11_blind_three_box.csv` (1080 rows),
 `results/vs11_arms_tight.csv` (945 rows), `results/vs12_resolve_tol_sweep.csv` (3150 rows),
 `results/vs13_pose_dispersion_tight.csv`, `results/vs11_templates_seed*.txt`.
 
@@ -56,43 +56,61 @@ stated. Three conventions:
   It is the only convention describing an achievable operational outcome: a real screen that cannot resolve
   a tether docks the ligand blind rather than discarding it.
 
-## 4. THE NUMBERS
+## 4. THE NUMBERS — what survives, in order of strength
 
-**All paired counts below are on the majority-vote basis (VS12): each ligand scores as one outcome,
-successful if successful in ≥ 3 of 5 seeds. This gives 63 independent ligand-level observations. Earlier
-milestones pooled 5 seeds × 63 ligands and treated 315 repeated measures as independent — those b/c counts
-were inflated and are superseded.**
+**All comparisons are majority-vote (each ligand = one outcome, successful in ≥ 3 of 5 seeds → 63
+independent ligands) against the CONVERGED blind baseline (§5.6): CPU `--exhaustiveness 16`, pooled
+275/360 = **76.4%**, majority-vote **50/63 = 79.4%**. Convergence is demonstrated on all 9 clusters (§5.6,
+§5.7) — never quote a default-budget blind number.**
 
-### 4.1 Blind docking (the baseline)
+### 4.1 The tether never makes a resolved ligand worse — and recovers ligands blind docking misses
 
-**Blind success is a RANGE, not a point estimate: 54.4% (middle box) – 58.9% (tight box).**
-Blind success is **monotonic in box volume** and has **not converged at any tested search depth**
-(depth 48 on the frozen box still reached only 45%), so the baseline is **protocol-dependent** and must be
-quoted with its box. The tight box is canonical; note explicitly that **it gives blind its best showing, so
-reporting it is the conservative choice for this project's claim**.
+Arm C (crystal-pose template), fallback accounting, against the converged baseline:
+**59/63 = 93.7% vs 79.4%**, paired **b = 9, c = 0**, **McNemar exact p = 0.0039.**
+Nine ligands recovered, **zero** made worse. This is the strongest surviving result.
 
-Majority-vote baseline on the 63-ligand template-arm set: **38/63 = 60.3%**. Rigid-core 72%. Blind is *not*
-site-naive — see §6.
+### 4.2 Arm C is insensitive to box size, seed, engine and search budget; blind is sensitive to all four
 
-> **⚠ SUPERSEDED BY §5.6.** The blind arm was never converged in any dimension. At a demonstrated plateau
-> (CPU `--exhaustiveness 16`) it scores **76.4%**, not 58.9%. **Quote §5.6, not this line.**
+A result in its own right — it does not depend on beating any baseline, and it is the cleanest thing in
+this project.
 
-### 4.2 With a validated template (arm C — template is a crystal pose)
+| factor | arm C | blind |
+|---|---|---|
+| **box size** | ±1 pt (VS10); 92.7 → 93.0% across the whole resolve sweep | 34% → 59% frozen → tight (+25) |
+| **seed** | spread 1.6–4.8 pts | spread up to 25 pts unconverged |
+| **engine** | **identical on all 9 clusters**, CPU = CUDA = OpenCL = 53/63 (§5.5) | CPU 76.4 / OpenCL 75.8 / **CUDA 60.0** (§5.6) |
+| **search budget** | **105/105 = 100%** at both exhaustiveness 8 and 16 (§5.6) | 75% → 88% from 8 → 16 on syk |
 
-| | attempted-only | strict | **fallback** |
-|---|---|---|---|
-| whole-molecule | 95.2% | 87.6% | **93.0%** |
+### 4.3 Tethered pose reproducibility is sub-0.2 Å
 
-Majority-vote, paired against blind (63 independent ligands): fallback **b = 21, c = 0, McNemar exact
-p = 9.5 × 10⁻⁷**; strict b = 21, c = 4, p = 0.0009. Seed spread 4.8 points.
+Mean pairwise seed-to-seed core RMSD is **sub-0.2 Å on all 20 ligands** (range 0.017–0.320 Å; pooled
+0.128 Å tight, 0.084 Å frozen). Box-independent. The tethered-vs-blind *ratio* is quoted only as a
+per-cluster **range, 6–40×** (§5.2), never as a point estimate.
 
-**What arm C actually measures.** The K=8 crystal cores superpose to **0.03–0.06 Å** scaffold RMSD, so
-tethering to a crystal template hands each ligand a *near-exact* core position. Arm C therefore measures
-**how well the remaining substituents are placed given a correct core**. That is the intended use case —
-one solved structure per congeneric series — but it is **not a general docking improvement**, and it must
-not be quoted as one.
+### 4.4 What is NOT supported: the strict-form claim
 
-### 4.3 Without a validated template (arm D — template chosen by VS6's consensus rule)
+> **Tethering does not improve pose recovery over blind docking when both are measured at a converged
+> search budget.** Arm C strict **53/63 = 84.1%** against converged blind **50/63 = 79.4%**: paired
+> **b = 9, c = 6, McNemar exact p = 0.607 — not significant.**
+
+The 4.7-point strict margin is inside the noise. Every larger gap this project has published
+(25.1 points, 13 points) was measured against an unconverged blind arm; see §5.6 and the retraction table.
+
+### 4.5 The compute-cost argument, which does hold
+
+Blind needs **CPU at exhaustiveness 16** to reach 76–79%; arm C reaches **84% at exhaustiveness 8 on any
+engine**. Measured per-ligand wall time (cdk8 `lig_15`, 8 CPU cores vs one RTX 4050):
+
+| configuration | wall time / ligand | success |
+|---|---|---|
+| CPU blind, exhaustiveness 16 (converged) | **6.23 s** | 76–79% |
+| CPU blind, exhaustiveness 8 (default) | 3.59 s | ~71% |
+| **CUDA arm C, default depth** | **2.67 s** | **84%** |
+
+**The tether reaches a higher success rate in ~2.3× less wall time.** Stated as a throughput comparison on
+this hardware, not a FLOP-equivalent one — the two rows use different devices.
+
+### 4.6 Without a validated template (arm D — template chosen by VS6's consensus rule)
 
 **`--tether_resolve_tol` controls the coordinate-resolution guard that decides whether a transferred tether
 is accepted at all. It is not a tuning knob for accuracy — it is a filter, and its setting changes the
@@ -151,6 +169,7 @@ blind.
 |---|---|---|
 | **VS6 "28% blind vs 96% template"** | **RETRACTED** | Run **unseeded**; poses permanently unreproducible. 28% sat near the bottom of the blind seed range, and 96% dropped non-alignable members from the denominator. Both halves flattered the result. |
 | **VS9 "35% blind vs 85% template"** | **RETRACTED** | Measured in the frozen 37 Å box, which was 90–95% empty and suppressed the blind arm by ~25 points. The template arm was box-insensitive, so the gap was inflated. |
+| **The published gap figures: 25.1 points (arm C vs CUDA-default blind) and 13 points (vs CPU exhaustiveness 8)** | **RETRACTED** | Both measured against an **unconverged blind arm**. Against the converged baseline the strict gap is 4.7 points and not significant (p = 0.607). Only the fallback comparison survives (§4.1). |
 | **Every blind-arm number produced at default search budget (VS9 35%, VS10/VS11 58.9%, VS12's 60.3% majority-vote)** | **SUPERSEDED** | All measured at an unconverged search budget on CUDA. The converged CPU baseline is **76.4%** (§5.6), which cuts the headline gap from 25.1 to 7.6 points and removes significance from the strict comparison (p = 0.61). |
 | **VS10 "58% blind vs 84% template"** | **REVISED** | Box and blind number stand (59% on the arm C/D ligand set). The template numbers are superseded by VS11's five-seed values; VS10's arm C/D used a single seed for D and a different tether-input route. |
 | **VS10 "arm D fallback 60% vs blind 58% — no benefit"** | **REVISED** | One seed, and the weaker fixed-template variant, at its worst seed. But its *conclusion* was closer to right than VS11's — see the next row. |
@@ -464,3 +483,38 @@ claim is gone.**
 **Standing method rule adopted:** *a blind baseline must be reported at a converged search budget, with the
 setting stated, and the convergence must be **demonstrated** (success flat and seed spread stable across at
 least two further budget doublings) — never assumed from a default.*
+
+### 5.7 The two holdout clusters — convergence closed on all 9 (B7)
+
+B6's plateau was established on 3 clusters; cdk8 and mcl1 still showed a 12.5-point seed spread at
+exhaustiveness 16, so the baseline was provisional. Closed here: CPU, blind, tight box, **5 seeds**
+(calibration measured 3:25 per cluster-seed at exh 64 → ~48 min projected, so no seed reduction was needed).
+
+| cluster | exh 16 | exh 32 | exh 64 |
+|---|---|---|---|
+| cdk8 | 9/40 = 22% (spread 12.5) | 8/40 = 20% (12.5) | 8/40 = 20% (12.5) |
+| mcl1 | 21/40 = 52% (spread 12.5) | 21/40 = 52% (25.0) | 19/40 = 48% (12.5) |
+
+**Both plateau at exhaustiveness 16.** Neither improves with 4× more search; both drift *down* slightly
+(cdk8 −2, mcl1 −4 points), the same scoring-function-limitation signature VS10 saw at depth 48 — more
+search finds better-scoring poses that are further from the crystal.
+
+**The residual 12.5-point "spread" is not un-convergence — it is the granularity floor.** With K = 8,
+**one ligand = 12.5 points**, so 12.5 is the smallest non-zero spread representable. cdk8 is one borderline
+ligand flipping; mcl1's 25.0 at exh 32 is two, and it returns to one at 64.
+
+**Consequence: the plateau setting is 16 for every cluster, so the pooled converged baseline is unchanged —
+275/360 = 76.4% pooled, 50/63 = 79.4% majority-vote.** No per-cluster plateau setting exceeds 16, so no
+recomputation was required and **no post-hoc per-cluster setting was chosen.** The Phase-2 comparison is
+therefore unchanged: arm C strict b = 9, c = 6, **p = 0.607**; arm C fallback b = 9, c = 0, **p = 0.0039**.
+
+### 5.8 The CUDA defect — recorded, not chased
+
+At a converged budget **CPU (76.4%) and OpenCL (75.8%) agree to 0.6 points, while CUDA reaches 60.0%** and
+does not move from its default (58.9% → 60.0%). OpenCL uses the **same `--search_depth` flag with the same
+units** as CUDA, so a units mismatch is ruled out. On thrombin, CUDA returns a pose ~1 kcal/mol worse in its
+own scoring function than CPU and OpenCL at an identical box, seed and tether; `compute-sanitizer memcheck`
+is clean and fixed-size truncation is ruled out (§5.5). **Unexplained.** Consequently **every CUDA blind
+number in this project should be treated as a lower bound.** **Arm C is unaffected** — it was shown
+engine-identical on all nine clusters (53/63 on each engine), which is why the surviving claims in §4 stand
+regardless. Not debugged here.
