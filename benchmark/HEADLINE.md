@@ -14,6 +14,9 @@ it was written into a file that also carries inherited pre-box-change claims. **
 that has not been re-measured since the box change** — that list, not a blanket assurance, is the honest
 statement of what is outstanding.
 
+**Before quoting anything here, see [`AUDIT_CHECKLIST.md`](AUDIT_CHECKLIST.md)** — the five criteria
+every claim in §4 is checked against, and the three that do not get a clean sweep.
+
 ---
 
 ## 1. Configuration these numbers were produced in
@@ -96,21 +99,46 @@ per-cluster **range, 6–40×** (§5.2), never as a point estimate.
 The 4.7-point strict margin is inside the noise. Every larger gap this project has published
 (25.1 points, 13 points) was measured against an unconverged blind arm; see §5.6 and the retraction table.
 
-### 4.5 The compute-cost argument, which does hold
+### 4.5 The compute-cost argument — same engine, same hardware
 
-Blind needs **CPU at exhaustiveness 16** to reach 76–79%; arm C reaches **84% at exhaustiveness 8 on any
-engine**. Measured per-ligand wall time (cdk8 `lig_15`, 8 CPU cores vs one RTX 4050):
+Each arm is run at the budget where it plateaus: **blind at exhaustiveness 16, arm C at exhaustiveness 8**.
+Same engine, same machine, same thread count, seed 42, on cdk8 + mcl1 (the two hardest clusters).
+Data: `results/b8_same_engine_timing.csv`.
 
-| configuration | wall time / ligand | success |
-|---|---|---|
-| CPU blind, exhaustiveness 16 (converged) | **6.23 s** | 76–79% |
-| CPU blind, exhaustiveness 8 (default) | 3.59 s | ~71% |
-| **CUDA arm C, default depth** | **2.67 s** | **84%** |
+| engine | arm | budget | s / ligand | success (these 2 clusters) |
+|---|---|---|---|---|
+| **CPU** (8 threads) | blind | 16 | **7.97** | 5/16 = 31% |
+| **CPU** (8 threads) | arm C | 8 | **3.93** | 12/14 = 86% |
+| **OpenCL** (one GPU) | blind | 16 | **2.81** | 7/16 = 44% |
+| **OpenCL** (one GPU) | arm C | 8 | **1.71** | 12/14 = 86% |
 
-**The tether reaches a higher success rate in ~2.3× less wall time.** Stated as a throughput comparison on
-this hardware, not a FLOP-equivalent one — the two rows use different devices.
+**The tether reaches higher accuracy at half the search budget on identical hardware — 2.03× less wall time
+on CPU, 1.64× on OpenCL.** The claim holds on both engines independently, so it is a property of the search
+budget, not of the device. CUDA is excluded: it is documented as defective on the blind arm (§5.8).
 
-### 4.6 Without a validated template (arm D — template chosen by VS6's consensus rule)
+*The success column is for these two clusters only, chosen because they are the hardest; the project-wide
+rates are in §4.1–4.4. Only the timing ratio is being claimed here.*
+
+### 4.6 The scoring function, not the search, is what caps blind docking at 76%
+
+**cdk8 and mcl1 both get *worse* with 4× more search** — cdk8 22 → 20 → 20%, mcl1 52 → 52 → 48% at
+exhaustiveness 16 → 32 → 64 (§5.7) — the same signature VS10 recorded for cdk8 at depth 48. A search that
+is working correctly and still returns poses further from the crystal is finding the scoring function's
+global minimum *more reliably*, and that minimum is not the crystal pose. **These are scoring-function
+failures, not search failures.**
+
+This is why converged blind sits at **76%** rather than climbing toward the tethered arm's 84%: the
+remaining ~24% is not reachable by searching harder, because the target the search is optimising is wrong
+on those systems. **The tether cannot fix it either** — it constrains *where* the core sits but still scores
+the substituents with the same function, which is why arm C is 84% and not higher, and why loosening the
+resolve guard buys nothing on mcl1 (§4.7).
+
+**Three separate puzzles, one cause.** cdk8's failure of the VS6 consensus selection rule (the rule looks
+for agreement among blind poses; if the scoring minimum is consistently wrong, the poses agree on the wrong
+answer — VS6 recorded cdk8 as the rule's worst case), cdk8/mcl1's negative response to more search, and the
+ceiling on converged blind are all the same defect seen from three directions.
+
+### 4.7 Without a validated template (arm D — template chosen by VS6's consensus rule)
 
 **`--tether_resolve_tol` controls the coordinate-resolution guard that decides whether a transferred tether
 is accepted at all. It is not a tuning knob for accuracy — it is a filter, and its setting changes the
