@@ -3,7 +3,7 @@
 **This file is the single source of truth. If a number appears in an older document and not here, it is
 superseded. Every retracted number is listed in §5 with the reason — check §5 before quoting anything.**
 
-Last updated: B7. Backing data: `results/b6_convergence.csv`, `results/vs11_blind_three_box.csv` (1080 rows),
+Last updated: B9 (reconciliation). Backing data: `results/b6_convergence.csv`, `results/vs11_blind_three_box.csv` (1080 rows),
 `results/vs11_arms_tight.csv` (945 rows), `results/vs12_resolve_tol_sweep.csv` (3150 rows),
 `results/vs13_pose_dispersion_tight.csv`, `results/vs11_templates_seed*.txt`.
 
@@ -62,9 +62,20 @@ stated. Three conventions:
 ## 4. THE NUMBERS — what survives, in order of strength
 
 **All comparisons are majority-vote (each ligand = one outcome, successful in ≥ 3 of 5 seeds → 63
-independent ligands) against the CONVERGED blind baseline (§5.6): CPU `--exhaustiveness 16`, pooled
-275/360 = **76.4%**, majority-vote **50/63 = 79.4%**. Convergence is demonstrated on all 9 clusters (§5.6,
-§5.7) — never quote a default-budget blind number.**
+independent ligands) against the CONVERGED blind baseline (§5.6): CPU `--exhaustiveness 16`. That baseline
+has two denominators, and they are NOT interchangeable — the arm C b/c counts below are ligand-level, so
+they pair against the ligand-level number:**
+- **run-level: 275/360 = 76.4%** (360 blind runs, for pooled rate reporting);
+- **majority-vote, ligand-level: 50/63 = 79.4%** (63 independent ligands — **this is the baseline for every
+  b/c comparison in §4**).
+
+Convergence is demonstrated on all 9 clusters (§5.6, §5.7) — never quote a default-budget blind number.
+
+**The single canonical arm C figure** (tight box, 5 seeds, majority-vote, primary metric,
+`results/vs12_resolve_tol_sweep.csv` @ tol 0.3, 63 ligands): **strict 53/63 = 84.1%, fallback 59/63 =
+93.7%.** The run-level pooled equivalents (266/315 = 84.4% strict) and the frozen-box VS9 value (84.7%) are
+the same quantity at a different denominator / a superseded box; they do not appear as competing figures in
+§4 and are recorded in §5.
 
 ### 4.1 The tether never makes a resolved ligand worse — and recovers ligands blind docking misses
 
@@ -183,13 +194,13 @@ on 18 discordant ligands with a post-hoc-selected tolerance. The only surviving 
 is the *negative* one: at the shipped 0.3 default, strict accounting, it is significantly **worse** than
 blind.
 
-### 4.4 One-line summary
+### 4.8 One-line summary
 
-> Blind **54–59%** depending on box. With a validated crystal template, **93%** — 0 ligands made worse,
-> p = 9.5 × 10⁻⁷ — but that is substituent placement given a near-exact core, not general docking. With a
-> template chosen automatically, **not distinguishable from blind docking at any resolve-guard setting**
-> once multiplicity is accounted for; at the shipped default it is significantly *worse* than blind on
-> strict accounting.
+> Converged blind **76.4% run-level / 79.4% ligand-level**. With a validated crystal template, **93.7%
+> (fallback) / 84.1% (strict)** — **0 ligands made worse, p = 0.0039** (fallback, majority-vote vs converged
+> blind) — but that is substituent placement given a near-exact core, not general docking, and the *strict*
+> margin over converged blind is not significant (p = 0.607). With a template chosen automatically,
+> **not distinguishable from blind at any resolve-guard setting** once multiplicity is accounted for.
 
 ## 5. SUPERSEDED NUMBERS — do not quote these
 
@@ -198,6 +209,7 @@ blind.
 | **VS6 "28% blind vs 96% template"** | **RETRACTED** | Run **unseeded**; poses permanently unreproducible. 28% sat near the bottom of the blind seed range, and 96% dropped non-alignable members from the denominator. Both halves flattered the result. |
 | **VS9 "35% blind vs 85% template"** | **RETRACTED** | Measured in the frozen 37 Å box, which was 90–95% empty and suppressed the blind arm by ~25 points. The template arm was box-insensitive, so the gap was inflated. |
 | **The published gap figures: 25.1 points (arm C vs CUDA-default blind) and 13 points (vs CPU exhaustiveness 8)** | **RETRACTED** | Both measured against an **unconverged blind arm**. Against the converged baseline the strict gap is 4.7 points and not significant (p = 0.607). Only the fallback comparison survives (§4.1). |
+| **VS12 arm C fallback "b = 21, c = 0, p = 9.5 × 10⁻⁷"** | **SUPERSEDED by B6** | Measured against **unconverged** tight blind (majority-vote 38/63 = 60.3%, CUDA default budget). The converged baseline (50/63 = 79.4%) recovers 12 of those 21 "helped" ligands, so the same comparison becomes **b = 9, c = 0, p = 0.0039** (§4.1). The only change is the baseline; the ligand set, metric and refusal handling are identical (verified from `vs11_blind_three_box.csv` box=tight vs `b6_convergence.csv`). **The live fallback significance is p = 0.0039, not 9.5 × 10⁻⁷.** |
 | **Every blind-arm number produced at default search budget (VS9 35%, VS10/VS11 58.9%, VS12's 60.3% majority-vote)** | **SUPERSEDED** | All measured at an unconverged search budget on CUDA. The converged CPU baseline is **76.4%** (§5.6), which cuts the headline gap from 25.1 to 7.6 points and removes significance from the strict comparison (p = 0.61). |
 | **VS10 "58% blind vs 84% template"** | **REVISED** | Box and blind number stand (59% on the arm C/D ligand set). The template numbers are superseded by VS11's five-seed values; VS10's arm C/D used a single seed for D and a different tether-input route. |
 | **VS10 "arm D fallback 60% vs blind 58% — no benefit"** | **REVISED** | One seed, and the weaker fixed-template variant, at its worst seed. But its *conclusion* was closer to right than VS11's — see the next row. |
@@ -316,7 +328,7 @@ Kept so a fourth one is not discovered by accident. Listed, not acted on.
 | **M8 placement — best-of-5 46%, "competitive with"** | audited for box construction, **never re-measured** | Tethered arm, and tethered arms were measured box-insensitive **on PLB**. Never verified on the ssBind systems. |
 | ~~M8 reproducibility — 9.9×~~ | **CLOSED — removed from the quotable set, not corrected** | It is the std of a *scalar distance*, the wrong statistic for a pose-reproducibility claim, and the right statistic now exists at the right box (§5.2). Retained in §5 with that reasoning; **do not quote 9.9× for anything.** |
 | VS8 prep effect (obabel vs Meeko) | **CLOSED by argument, no measurement** | Meeko is the advisor-sanctioned tool and is canonical on that basis, not on the n=8 comparison. The prep comparison is **descriptive, not load-bearing** — it documents that obabel differs (all-zero charges, one fewer torsion), which is reason enough to prefer Meeko regardless of the frozen-box numbers. No re-run needed. |
-| B1/B2 external 3-engine validation | **CLOSED — re-measured at a correct box, 5 seeds, all 3 engines (§5.3–5.4)** | Gap ~75 → 49 points; untethered 10% → 38% on CUDA. **Opened a new item:** an unexplained CUDA-only failure on thrombin (3/8 vs 8/8 on CPU and OpenCL). |
+| B1/B2 external 3-engine validation | **BOX FIXED, GAP STILL UNRESOLVED (§5.3–5.4)** | Box corrected and containment-checked; B3's "62" is void, B4's "49" is **overstated** because its untethered arm is CUDA-only and CUDA understates blind (~18 pts at seed 42). **No converged, engine-clean external gap number exists** — flagged for a CPU/OpenCL re-measure. Plus the unexplained CUDA thrombin failure. |
 | Cross-SF consensus | **CLOSED by downgrading the wording** | "Reopened" overstated n=8, one cluster, one seed. The supported statement is only that VS7's *refutation* was void, so the idea is **UNTESTED**, not reopened. Fixed wherever it appeared. |
 | **The 0.5 Å ambiguity guard** | never swept on any box | Deliberately deferred; needs an independent rationale and fresh systems. |
 | **CUDA search deficiency at small boxes** | **NEW, open — scoped, localised, not fixed** | See §5.5. Scope-checked against the PLB headline: **arm C is engine-identical, arm A is not.** |
@@ -359,8 +371,17 @@ Data: `results/b4_b1_rerun_union.csv`.
 | **POOLED** | | **61/160 = 38%** (spread **21.9** pts) | | **139/160 = 87%** (spread 9.4 pts) |
 
 Three boxes side by side (CUDA): untethered **10% (+20 Å, 1 seed) → 16% (B3) → 38% (union, 5 seeds)**;
-tethered **85% → 94% → 87%**. **The gap narrows from ~75 to 49 points.** The untethered arm's 21.9-point
-seed spread also shows B1's single-seed untethered rates were never estimates.
+tethered **85% → 94% → 87%**. A first reading gave "the gap narrows from ~75 to 49 points," **but that
+49-point gap is not trustworthy and is withdrawn as a final number** (see box below). The untethered arm's
+21.9-point seed spread does show B1's single-seed untethered rates were never estimates.
+
+> **⚠ The B1/B2 external gap has no converged, engine-clean number yet — not 62 (B3, void), not 49 (B4).**
+> B4's pooled untethered arm (38%) is **CUDA-only** (5 seeds), and §5.5 establishes CUDA *understates* the
+> blind/untethered arm. At the one seed where CPU and OpenCL were also run (seed 42), untethered scores
+> **CPU 62.5% (20/32), OpenCL 59% (19/32), CUDA 44% (14/32)** — CUDA low by ~18 points, the same direction
+> as every other artifact in this project. So the true untethered baseline is ~60%, not 38%, and the
+> **49-point gap is overstated by roughly the same margin.** A converged, CPU/OpenCL-measured B1/B2 gap has
+> not been produced; the number is **flagged for a CPU/OpenCL re-measure, not reported.**
 
 **Is the tethered arm box-insensitive? Yes on 3 of 4 targets** (cdk2 100%, tyk2 100%, ptp1b 88% — 115/120 =
 96%, consistent with PLB's ±1 point). The pooled 87% is dragged down entirely by thrombin, and that turns
@@ -420,8 +441,10 @@ Data: `results/p1_cross_engine_scope.csv`.
 **Verdict, in two halves.**
 
 **(a) The tethered arm is clean.** Arm C is **identical on all nine clusters across all three engines**,
-53/63 = 84% each. The claims that rest on it — 93% fallback, b = 21/c = 0, p = 9.5 × 10⁻⁷, and the
-sub-0.2 Å pose stability — are **not engine-contaminated**.
+53/63 (seed 42, run-level) on each. The claims that rest on it — the fallback advantage (**live value
+b = 9, c = 0, p = 0.0039 against the converged baseline**; the b = 21 / p = 9.5 × 10⁻⁷ once quoted here was
+against the *unconverged* blind and is superseded, see §5 retraction table) and the sub-0.2 Å pose
+stability — are **not engine-contaminated**.
 
 **(b) The blind arm is contaminated, and in the UNFAVOURABLE direction.** CUDA is the low outlier on two
 clusters by more than one ligand against *both* other engines: **syk 1 vs 5 and 8**, **pde2 5 vs 8 and 8**.
@@ -527,9 +550,15 @@ exhaustiveness 16, so the baseline was provisional. Closed here: CPU, blind, tig
 (cdk8 −2, mcl1 −4 points), the same scoring-function-limitation signature VS10 saw at depth 48 — more
 search finds better-scoring poses that are further from the crystal.
 
-**The residual 12.5-point "spread" is not un-convergence — it is the granularity floor.** With K = 8,
-**one ligand = 12.5 points**, so 12.5 is the smallest non-zero spread representable. cdk8 is one borderline
-ligand flipping; mcl1's 25.0 at exh 32 is two, and it returns to one at 64.
+**The residual 12.5-point spread is one un-converged ligand per cluster, and 12.5 is the smallest that
+represents.** (Both cannot be dressed up as "not un-convergence": a non-zero spread on K = 8 means exactly
+one ligand flips across seeds, and that ligand is not converged.) From `b6_convergence.csv`, of the **72
+blind ligands, 70 are seed-stable and exactly 2 are seed-sensitive**: **cdk8 `lig_18` (4/5 seeds succeed)**
+and **mcl1 `lig_30` (1/5)**. Both sit inside clusters dominated by the scoring pathology of §4.6 (cdk8 is
+6/8 always-fail, mcl1 3/8 always-fail at convergence), i.e. the two remaining flippers are co-located with,
+not separate from, the scoring-function ceiling. mcl1's 25.0-point spread at exh 32 is two ligands flipping
+and returns to one (12.5) at 64. **So: converged on 70 of 72 blind ligands; two remain seed-sensitive, and
+this does not move the pooled 76.4%.**
 
 **Consequence: the plateau setting is 16 for every cluster, so the pooled converged baseline is unchanged —
 275/360 = 76.4% pooled, 50/63 = 79.4% majority-vote.** No per-cluster plateau setting exceeds 16, so no
