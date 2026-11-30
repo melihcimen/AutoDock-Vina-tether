@@ -5,19 +5,26 @@
 # CUDA rows are reused from the committed VS11/VS12 CSVs; this runs CPU + OpenCL.
 # usage: scope.sh <engine cpu|opencl> <cluster>
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-B=$SP/bench; W=$SP/p1
-E=/home/melih/vs6env/bin
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
-O_CL=/home/melih/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+B=${B:-$SP/bench}; W=${W:-$SP/p1}
+E=${CHEM_BIN:-$HOME/vs6env/bin}
+V=${VINA:-$HERE/../build/linux/release/vina}
+G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
+O_CL=${OPENCL_VINA:-$HERE/../../Vina-GPU-2.1/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1}
 S=42
 CSV=$W/scope.csv
 [ -s "$CSV" ] || echo "cluster,member_stem,arm,engine,seed,whole_molecule_rmsd,affinity,status" > "$CSV"
 
 ENG=$1; T=$2; D=$B/$T
 CORE=$D/cores/cluster_0_rigidcore.mol2
-read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' /home/melih/AutoDock-Vina/benchmark/definitions/tight_boxes.txt)
+read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$HERE/definitions/tight_boxes.txt")
 M1=$(head -1 "$D/c0_members.txt"); DOCKSET=$(tail -n +2 "$D/c0_members.txt")
+
+# ---- mandatory C-4 box containment gate: abort before docking if clearance fails ----
+CHECK_LIGS=()
+while read -r m; do CHECK_LIGS+=("$D/ligs/$m.pdbqt"); done < "$D/c0_members.txt"
+bash "$HERE/check_box.sh" "$SZ" "${CHECK_LIGS[@]}" || exit 1
 
 # ---- arm C inputs: aligned analogs (as VS11/VS12) + tether refs ---------------
 RD=$D/p1_ref; LD=$D/p1_ligC
@@ -44,7 +51,7 @@ run_one() {                       # $1=arm $2=member $3=ligand pdbqt $4=ref|""
   local TE=(); [ -n "$REF" ] && TE=(--tether_reference "$REF" --tether_k 5 --tether_tol 0.5)
   local BOXA=(--center_x "$CX" --center_y "$CY" --center_z "$CZ" --size_x "$SZ" --size_y "$SZ" --size_z "$SZ")
   if [ "$ENG" = cuda ]; then
-    /home/melih/Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA --receptor "$D/receptor.pdbqt" --ligand "$LIG" \
+    "$G" --receptor "$D/receptor.pdbqt" --ligand "$LIG" \
          --out "$OUT" "${BOXA[@]}" "${TE[@]}" --seed "$S" --thread 8000 --rilc_bfgs 0 > "$LOG" 2>&1
   elif [ "$ENG" = cpu ]; then
     "$V" --receptor "$D/receptor.pdbqt" --ligand "$LIG" --out "$OUT" "${BOXA[@]}" "${TE[@]}" \

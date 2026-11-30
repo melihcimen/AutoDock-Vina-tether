@@ -5,11 +5,12 @@
 # reference sdf, success @ 2.0 A), same seed 12345, canonical CUDA engine.
 # Idempotent per (target, analog, arm, box).
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-R=$SP/b3/tierB; W=$SP/b3
-E=/home/melih/vs6env/bin
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
-G=/home/melih/Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+R=${R:-$SP/b3/tierB}; W=${W:-$SP/b3}
+E=${CHEM_BIN:-$HOME/vs6env/bin}
+V=${VINA:-$HERE/../build/linux/release/vina}
+G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
 SEED=12345; K=10; TOL=0.5
 CSV=$W/b3_results.csv
 [ -s "$CSV" ] || echo "target,analog,arm,box,size,rmsd_to_own_ref,affinity,status" > "$CSV"
@@ -39,6 +40,14 @@ while read -r b; do
   LIG=$D/${b}_dock.pdbqt
   [ -s "$LIG" ] || $E/python $E/mk_prepare_ligand.py -i "$D/${b}.sdf" -o "$LIG" >/dev/null 2>&1
   [ -s "$LIG" ] || { echo "$T,$b,NA,$BOXLBL,$SZ,NA,NA,meeko_fail" >> "$CSV"; continue; }
+  # Criterion C-4 gate: the refusal is written as a row and the remaining analogs continue (criterion 7).
+  if ! bash "$HERE/check_box.sh" "$SZ" "$LIG" > /dev/null 2>&1; then
+    for ARM in untet teth; do
+      echo "$T,$b,$ARM,$BOXLBL,$SZ,NA,NA,box_gate_refused" >> "$CSV"
+    done
+    echo "$T $b BOX GATE REFUSED -- kayit dusuldu, devam"
+    continue
+  fi
   for ARM in untet teth; do
     have=$(awk -F, -v t="$T" -v a="$b" -v r="$ARM" -v x="$BOXLBL" 'NR>1&&$1==t&&$2==a&&$3==r&&$4==x' "$CSV" | wc -l)
     [ "$have" -gt 0 ] && continue

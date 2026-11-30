@@ -1,5 +1,6 @@
 *.DS_Store
 *.o
+*.d
 build/python/vina/autodock_vina_wrap.cpp
 build/python/vina/vina_wrapper.py
 build/python/vina.egg-info/
@@ -22,3 +23,9 @@ build/linux/debug/vina_split
 linktest
 linktest.cpp
 __pycache__/
+
+# Local provenance copies of previously published binaries
+*.23kasim-yayimlanan
+# Local scratch from benchmark runs
+benchmark/_scratch/
+test_tether_grad

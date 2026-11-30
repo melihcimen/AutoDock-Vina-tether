@@ -17,10 +17,11 @@
 # ============================================================================
 set +u
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 PREP=meeko
-PLB=/home/melih/tether_benchmarks/plb/data
-E=/home/melih/vs6env/bin                       # obabel/obrms + Meeko entry points
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
+PLB=$HOME/tether_benchmarks/plb/data
+E=${CHEM_BIN:-$HOME/vs6env/bin}           # obabel/obrms + Meeko entry points
+V=${VINA:-$HERE/../build/linux/release/vina}
 
 OUT=$1; shift
 while [ $# -gt 0 ]; do
@@ -76,5 +77,22 @@ for T in "$@"; do
   awk '/^# cluster 0 /{f=1;next} /^# cluster/{f=0} f&&/^member /{print $2}' \
       "$D/clusters.txt" | head -8 > "$D/c0_members.txt"
 
-  echo "$T prep=$PREP ligands=$n box=$(cat "$D/box.txt") K=$(wc -l < "$D/c0_members.txt") $(grep -m1 '^# cluster 0 ' "$D/clusters.txt" | sed 's/^# //')"
+  # ---- tight_box.txt (K=8 union extent + 5 A) & middle_box.txt (max span + 10 A) ----
+  C0_PDBQTS=$(awk -v d="$D/ligs" '{printf "%s/%s.pdbqt ", d, $1}' "$D/c0_members.txt")
+  awk '/^ATOM|^HETATM/{x=substr($0,31,8)+0;y=substr($0,39,8)+0;z=substr($0,47,8)+0;
+        if(!s){x0=x1=x;y0=y1=y;z0=z1=z;s=1}
+        if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; if(z<z0)z0=z; if(z>z1)z1=z}
+      END{cx=(x0+x1)/2; cy=(y0+y1)/2; cz=(z0+z1)/2;
+          e=x1-x0; if(y1-y0>e)e=y1-y0; if(z1-z0>e)e=z1-z0; sz=e+5;
+          printf "%.3f %.3f %.3f %.3f\n", cx, cy, cz, sz}' $C0_PDBQTS > "$D/tight_box.txt"
+
+  max_span=0
+  for mf in $C0_PDBQTS; do
+    [ -f "$mf" ] || continue
+    ia=$(awk -f "$HERE/pdbqt_geom.awk" "$mf" | awk -F= '{for(i=1;i<=NF;i++) if($i~/max_interatomic$/) print $(i+1)}' | awk '{print $1}')
+    max_span=$(awk -v a="$max_span" -v b="$ia" 'BEGIN{print (b+0>a+0)?b:a}')
+  done
+  awk -v s="$max_span" '{printf "%s %s %s %.3f\n", $1, $2, $3, s+10}' "$D/tight_box.txt" > "$D/middle_box.txt"
+
+  echo "$T prep=$PREP ligands=$n box=$(cat "$D/box.txt") tight=$(cat "$D/tight_box.txt") middle=$(cat "$D/middle_box.txt") K=$(wc -l < "$D/c0_members.txt") $(grep -m1 '^# cluster 0 ' "$D/clusters.txt" | sed 's/^# //')"
 done

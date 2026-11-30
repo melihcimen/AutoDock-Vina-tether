@@ -12,7 +12,7 @@ C_OPTIONS+=-DVERSION=\"$(GIT_VERSION)\"
 
 # -pedantic fails on Mac with Boost 1.41 (syntax problems in their headers)
 #CC = ${GPP} ${C_PLATFORM} -ansi -pedantic -Wno-long-long ${C_OPTIONS} $(INCFLAGS)
-CC = ${GPP} ${C_PLATFORM} -ansi -Wno-long-long ${C_OPTIONS} $(INCFLAGS)
+CC = ${GPP} ${C_PLATFORM} -Wno-long-long ${C_OPTIONS} $(INCFLAGS)
 
 LDFLAGS = -L$(BASE)/lib -L.
 
@@ -27,31 +27,39 @@ else
 $(shell $(CC) $(LDFLAGS) -l boost_thread-mt${BOOST_LIB_VERSION} linktest.cpp -o linktest >/dev/null 2>&1)
 endif
 threadmt:=$(shell if [ -f ./linktest ]; then echo "-mt"; rm ./linktest; fi;)
-$(shell rm ./linktest.cpp)
+ifeq ($(BOOST_STATIC), y)
+$(shell $(CC) $(LDFLAGS) ${BASE}/lib/libboost_system${BOOST_LIB_VERSION}.a linktest.cpp -o linktest_sys >/dev/null 2>&1)
+else
+$(shell $(CC) $(LDFLAGS) -l boost_system${BOOST_LIB_VERSION} linktest.cpp -o linktest_sys >/dev/null 2>&1)
+endif
+boostsys_static:=$(shell if [ -f ./linktest_sys ]; then echo "${BASE}/lib/libboost_system${BOOST_LIB_VERSION}.a"; rm ./linktest_sys; fi;)
+boostsys_shared:=$(shell if [ -f ./linktest_sys ]; then echo "-l boost_system${BOOST_LIB_VERSION}"; rm ./linktest_sys; fi;)
+$(shell rm -f ./linktest.cpp ./linktest ./linktest_sys)
 
 ifeq ($(BOOST_STATIC), y)
-LIBS = ${BASE}/lib/libboost_system${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_thread${threadmt}${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_serialization${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_filesystem${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_program_options${BOOST_LIB_VERSION}.a
+LIBS = $(boostsys_static) ${BASE}/lib/libboost_thread${threadmt}${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_serialization${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_filesystem${BOOST_LIB_VERSION}.a ${BASE}/lib/libboost_program_options${BOOST_LIB_VERSION}.a
 else
-LIBS = -l boost_system${BOOST_LIB_VERSION} -l boost_thread${threadmt}${BOOST_LIB_VERSION} -l boost_serialization${BOOST_LIB_VERSION} -l boost_filesystem${BOOST_LIB_VERSION} -l boost_program_options${BOOST_LIB_VERSION}#-l pthread
+LIBS = $(boostsys_shared) -l boost_thread${threadmt}${BOOST_LIB_VERSION} -l boost_serialization${BOOST_LIB_VERSION} -l boost_filesystem${BOOST_LIB_VERSION} -l boost_program_options${BOOST_LIB_VERSION}#-l pthread
 endif
 
 .SUFFIXES: .cpp .o
 
 %.o : ../../../src/lib/%.cpp 
-	$(CC) $(CFLAGS) -o $@ -c $< 
+	$(CC) $(CFLAGS) -MMD -MP -o $@ -c $< 
 
 %.o : ../../../src/design/%.cpp 
-	$(CC) $(CFLAGS) -I ../../../src/lib -o $@ -c $< 
+	$(CC) $(CFLAGS) -MMD -MP -I ../../../src/lib -o $@ -c $< 
 	
 %.o : ../../../src/main/%.cpp 
-	$(CC) $(CFLAGS) -I ../../../src/lib -o $@ -c $< 
+	$(CC) $(CFLAGS) -MMD -MP -I ../../../src/lib -o $@ -c $< 
 
 %.o : ../../../src/split/%.cpp 
-	$(CC) $(CFLAGS) -I ../../../src/lib -o $@ -c $< 
+	$(CC) $(CFLAGS) -MMD -MP -I ../../../src/lib -o $@ -c $< 
 
 all: vina vina_split
 
 include dependencies
+-include $(LIBOBJ:.o=.d) $(MAINOBJ:.o=.d) $(SPLITOBJ:.o=.d)
 
 vina: $(MAINOBJ) $(LIBOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -60,7 +68,7 @@ vina_split: $(SPLITOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 clean:
-	rm -f *.o
+	rm -f *.o *.d
 
 depend:
 	ln -sf `${GPP} -print-file-name=libstdc++.a`

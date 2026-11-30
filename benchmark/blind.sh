@@ -7,14 +7,15 @@
 #
 # usage: blind.sh <box_label> <boxfile> <cluster>
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-B=$SP/bench
-W=$SP/vs11
-E=/home/melih/vs6env/bin
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
-G=/home/melih/Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+B=${B:-$SP/bench}
+W=${W:-$SP/vs11}
+E=${CHEM_BIN:-$HOME/vs6env/bin}
+V=${VINA:-$HERE/../build/linux/release/vina}
+G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
 CSV=$W/${1}_blind.csv
-SEEDS="42 7 1234 99 2718"
+SEEDS=${SEEDS:-"42 7 1234 99 2718"}
 
 LABEL=$1; BOXFILE=$2; T=$3
 D=$B/$T
@@ -34,6 +35,9 @@ while read -r m; do
        --scaffold_mol2 "$CORE" --out_dir "$D/xref" >/dev/null 2>&1
   fi
 done < "$D/c0_members.txt"
+
+# ---- mandatory C-4 box containment gate: abort before docking if clearance fails ----
+bash "$HERE/check_box.sh" "$SZ" "$D"/k8/*.pdbqt || exit 1
 
 [ -s "$CSV" ] || echo "cluster,member_stem,box,depth,seed,whole_molecule_rmsd,rigid_core_rmsd,affinity,status" > "$CSV"
 

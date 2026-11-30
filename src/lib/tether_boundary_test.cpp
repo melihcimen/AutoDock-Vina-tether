@@ -97,18 +97,18 @@ int main() {
 		      "tol == 0 reduces to the plain harmonic k*d^2");
 	}
 
-	// ---- B4: negative tol. Nothing validates this at the CLI or in the file
-	//          readers, and the atom sitting exactly on its reference is the
-	//          normal case for a self-harvested tether.
-	std::cout << "== B4: negative tol (audit finding C-3) ==\n";
+	// ---- B4: negative tol. Validated at the CLI / file-reader / API layers, and
+	//          clamped to 0 with a d == 0 guard in eval_tether_deriv so 0/0 = NaN
+	//          is structurally impossible (audit finding C-3, FIXED).
+	std::cout << "== B4: negative tol (audit finding C-3, fixed) ==\n";
 	{
 		std::vector<tether_restraint> ts;
 		ts.push_back(pos(0, vec(1, 2, 3), 5.0, -1.0));
 		vecv coords(1, vec(1, 2, 3));     // d == 0 exactly
 		vecv mf(1, vec(0, 0, 0));
 		fl e = eval_tether_deriv(ts, coords, mf);
-		check_known(std::isfinite(e) && finite3(mf[0]),
-		            "negative tol with d == 0 yields a finite gradient", "C-3");
+		check(std::isfinite(e) && finite3(mf[0]),
+		      "negative tol with d == 0 yields a finite gradient (C-3 fixed)");
 	}
 
 	// ---- B5: many restraints at once (the GPU device tables hold 32; the CPU
@@ -142,10 +142,10 @@ int main() {
 		check(mf[0][0] > 0 && after < 2.0, "descent step reduces the distance to the reference");
 	}
 
-	// ---- B7: two reference atoms can resolve onto the same movable atom
-	//          (reachable once --tether_resolve_tol is loosened past half the
-	//          shortest reference-atom separation). Nothing rejects it.
-	std::cout << "== B7: two restraints sharing one atom (audit finding C-2) ==\n";
+	// ---- B7: two restraints targeting the same movable atom: rejected at the API
+	//          layer and ignored after the first restraint per atom in eval_tether_deriv
+	//          (audit finding C-2, FIXED).
+	std::cout << "== B7: two restraints sharing one atom (audit finding C-2, fixed) ==\n";
 	{
 		std::vector<tether_restraint> ts;
 		ts.push_back(pos(0, vec(0, 0, 0), 5.0, 0.1));
@@ -153,16 +153,9 @@ int main() {
 		vecv coords(1, vec(1, 0, 0));     // midway between the two references
 		vecv mf(1, vec(0, 0, 0));
 		fl e = eval_tether_deriv(ts, coords, mf);
-		// If duplicates were rejected, exactly one restraint would fire:
-		// E = k*(d - tol)^2 = 5*(1 - 0.1)^2 = 4.05 with a non-zero gradient.
-		// What actually happens: both fire (E = 8.1) and the two gradients
-		// cancel, so the atom sits at a spurious equilibrium at the midpoint
-		// while carrying a large penalty energy.
 		bool only_one_fired = (std::fabs(e - 4.05) < 1e-9) && (std::fabs(mf[0][0]) > 1e-9);
-		check_known(only_one_fired,
-		            "a movable atom carries at most one restraint", "C-2");
-		std::cout << "       (observed: E=" << e << ", grad_x=" << mf[0][0]
-		          << " -- two penalties summed, gradient cancels)\n";
+		check(only_one_fired,
+		      "a movable atom carries at most one restraint (C-2 fixed)");
 	}
 
 	// ---- B8: dihedral index out of range is dropped silently by the core.
@@ -194,6 +187,41 @@ int main() {
 		// Short way from +179 to -179 is to INCREASE the angle through +180,
 		// so descending -gradient must raise theta => gradient must be negative.
 		check(energy_ok && grad[0] < 0, "seam crossing takes the 2 deg path, not 358 deg");
+	}
+
+	// ---- B10: dihedral duplicate torsion index and negative tol handling.
+	std::cout << "== B10: dihedral duplicate torsion and negative tol ==\n";
+	{
+		std::vector<dihedral_restraint> ts;
+		ts.push_back(dih(0, 0.0, 5.0, -0.5)); // negative tol clamped to 0
+		ts.push_back(dih(0, 1.0, 5.0, 0.0));  // duplicate torsion_index 0 ignored
+		flv tors(1, 0.2);
+		flv grad(1, 0.0);
+		fl e = eval_dihedral_tether_deriv(ts, tors, grad);
+		check(std::fabs(e - 5.0 * 0.04) < 1e-9 && std::fabs(grad[0] - 2.0) < 1e-9,
+		      "dihedral clamps negative tol to 0 and ignores duplicate torsion_index");
+	}
+
+	// The same measurements drive ranking and the per-pose remarks.
+	{
+		const auto t = pos(0, vec(0, 0, 0), 10.0, 0.5);
+		const auto at_limit = eval_position_tether_deviation(t, vec(0.5, 0, 0));
+		const auto outside = eval_position_tether_deviation(t, vec(1, 0, 0));
+		check(at_limit.violation == 0 && at_limit.penalty == 0 &&
+		      outside.distance == 1 && outside.violation == 0.5 &&
+		      outside.normalized_violation == 1 && outside.penalty == 2.5,
+		      "position deviation uses the closed flat bottom and squared penalty");
+		const auto zero_tol = eval_flat_bottom_deviation(0.001, 0, 0);
+		check(zero_tol.violation == 0.001 && std::abs(zero_tol.normalized_violation - 1000) < 1e-10 &&
+		      zero_tol.penalty == 0, "zero tolerance uses the normalization floor even when k is zero");
+
+		const fl deg = pi / 180;
+		const auto angular = eval_dihedral_tether_deviation(dih(0, -179 * deg, 5, deg), 179 * deg);
+		check(std::abs(angular.delta + 2 * deg) < 1e-12 &&
+		      std::abs(angular.flat_bottom.violation - deg) < 1e-12 &&
+		      std::abs(angular.flat_bottom.normalized_violation - 1) < 1e-12 &&
+		      std::abs(angular.flat_bottom.penalty - 5 * deg * deg) < 1e-12,
+		      "angle deviation keeps the signed short path and scores in radians");
 	}
 
 	std::cout << "\n";

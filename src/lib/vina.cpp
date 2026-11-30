@@ -24,6 +24,9 @@
 #include "scoring_function.h"
 #include "precalculate.h"
 #include <limits>
+#include <locale>
+#include <tuple>
+#include <unordered_map>
 
 
 void Vina::cite() {
@@ -451,9 +454,16 @@ void Vina::write_maps(const std::string& map_prefix, const std::string& gpf_file
 	}
 }
 
+double Vina::pose_energy_limit(double energy_range) const {
+	double best_energy = m_poses[0].e;
+	if (m_tether_order_applied)
+		for (const auto& pose : m_poses)
+			best_energy = std::min(best_energy, pose.e);
+	return best_energy + energy_range;
+}
+
 std::vector< std::vector<double> > Vina::get_poses_coordinates(int how_many, double energy_range) {
 	int n = 0;
-	double best_energy = 0;
 	std::vector< std::vector<double> > coordinates;
 
 	if (how_many < 0) {
@@ -465,8 +475,7 @@ std::vector< std::vector<double> > Vina::get_poses_coordinates(int how_many, dou
 	}
 
 	if (!m_poses.empty()) {
-		// Get energy from the best conf
-		best_energy = m_poses[0].e;
+		const double energy_limit = pose_energy_limit(energy_range);
 
 		VINA_FOR_IN(i, m_poses) {
 			/* Stop if:
@@ -474,8 +483,12 @@ std::vector< std::vector<double> > Vina::get_poses_coordinates(int how_many, dou
 				- If there is no conf to write
 				- The energy of the current conf is superior than best_energy + energy_range
 			*/
-			if (n >= how_many || !not_max(m_poses[i].e) || m_poses[i].e > best_energy + energy_range)
-				break; // check energy_range sanity FIXME
+			if (n >= how_many)
+				break;
+			if (!not_max(m_poses[i].e) || m_poses[i].e > energy_limit) {
+				if (m_tether_order_applied) continue;
+				break;
+			}
 
 			// Push the current pose to model
 			m_model.set(m_poses[i].c);
@@ -495,7 +508,6 @@ std::vector< std::vector<double> > Vina::get_poses_coordinates(int how_many, dou
 
 std::vector< std::vector<double> > Vina::get_poses_energies(int how_many, double energy_range) {
 	int n = 0;
-	double best_energy = 0;
 	std::vector< std::vector<double> > energies;
 
 	if (how_many < 0) {
@@ -507,8 +519,7 @@ std::vector< std::vector<double> > Vina::get_poses_energies(int how_many, double
 	}
 
 	if (!m_poses.empty()) {
-		// Get energy from the best conf
-		best_energy = m_poses[0].e;
+		const double energy_limit = pose_energy_limit(energy_range);
 
 		VINA_FOR_IN(i, m_poses) {
 			/* Stop if:
@@ -516,8 +527,12 @@ std::vector< std::vector<double> > Vina::get_poses_energies(int how_many, double
 				- If there is no conf to write
 				- The energy of the current conf is superior than best_energy + energy_range
 			*/
-			if (n >= how_many || !not_max(m_poses[i].e) || m_poses[i].e > best_energy + energy_range)
-				break; // check energy_range sanity FIXME
+			if (n >= how_many)
+				break;
+			if (!not_max(m_poses[i].e) || m_poses[i].e > energy_limit) {
+				if (m_tether_order_applied) continue;
+				break;
+			}
 
 			// Push the current pose to model
 			energies.push_back({m_poses[i].e,
@@ -545,6 +560,7 @@ std::string Vina::vina_remarks(output_type &pose, fl lb, fl ub) {
 		   << "  " << std::setw(9) << std::setprecision(3) << ub
 		   << '\n';
 
+	remark << tether_deviation_remarks(pose.c);
 	remark << "REMARK INTER + INTRA:    " << std::setw(12) << std::setprecision(3) << pose.total << "\n";
 	remark << "REMARK INTER:            " << std::setw(12) << std::setprecision(3) << pose.inter << "\n";
 	remark << "REMARK INTRA:            " << std::setw(12) << std::setprecision(3) << pose.intra << "\n";
@@ -557,7 +573,6 @@ std::string Vina::vina_remarks(output_type &pose, fl lb, fl ub) {
 
 std::string Vina::get_poses(int how_many, double energy_range) {
 	int n = 0;
-	double best_energy = 0;
 	std::ostringstream out;
 	std::string remarks;
 
@@ -570,8 +585,7 @@ std::string Vina::get_poses(int how_many, double energy_range) {
 	}
 
 	if (!m_poses.empty()) {
-		// Get energy from the best conf
-		best_energy = m_poses[0].e;
+		const double energy_limit = pose_energy_limit(energy_range);
 
 		VINA_FOR_IN(i, m_poses) {
 			/* Stop if:
@@ -579,8 +593,12 @@ std::string Vina::get_poses(int how_many, double energy_range) {
 				- If there is no conf to write
 				- The energy of the current conf is superior than best_energy + energy_range
 			*/
-			if (n >= how_many || !not_max(m_poses[i].e) || m_poses[i].e > best_energy + energy_range)
-				break; // check energy_range sanity FIXME
+			if (n >= how_many)
+				break;
+			if (!not_max(m_poses[i].e) || m_poses[i].e > energy_limit) {
+				if (m_tether_order_applied) continue;
+				break;
+			}
 
 			// Push the current pose to model
 			m_model.set(m_poses[i].c);
@@ -791,6 +809,19 @@ void Vina::add_tether(int atom, double x, double y, double z, double k, double t
 	if (atom < 0 || (sz)atom >= m_model.num_movable_atoms_for_tether()) {
 		throw vina_runtime_error("Tether atom index out of range for movable atoms.");
 	}
+	if (!std::isfinite(k) || k < 0) {
+		throw vina_runtime_error("Tether force constant k must be finite and >= 0.");
+	}
+	if (!std::isfinite(tol) || tol < 0) {
+		throw vina_runtime_error("Tether tolerance tol must be finite and >= 0.");
+	}
+	const std::vector<tether_restraint>& existing = m_model.tethers();
+	VINA_FOR_IN(i, existing) {
+		if (existing[i].atom == (sz)atom) {
+			throw vina_runtime_error("Movable atom " + std::to_string(atom)
+			                         + " already has a position tether attached.");
+		}
+	}
 	tether_restraint t;
 	t.atom = (sz)atom;
 	t.ref = vec(x, y, z);
@@ -810,15 +841,29 @@ void Vina::add_tether(int atom, double x, double y, double z, double k, double t
 }
 
 void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& refs,
-                                      double k, double global_tol, double resolve_tol) {
+                                      double k, double global_tol, double resolve_tol,
+                                      double ambiguity_tol) {
 	if (!m_ligand_initialized) {
 		throw vina_runtime_error("Cannot add tethers: ligand not initialized. Load the ligand first.");
+	}
+	if (!std::isfinite(k) || k < 0) {
+		throw vina_runtime_error("Tether force constant k must be finite and >= 0.");
+	}
+	if (!std::isfinite(global_tol) || global_tol < 0) {
+		throw vina_runtime_error("Tether tolerance tol must be finite and >= 0.");
+	}
+	if (!std::isfinite(resolve_tol) || resolve_tol < 0) {
+		throw vina_runtime_error("Tether resolve tolerance must be finite and >= 0.");
+	}
+	if (!std::isfinite(ambiguity_tol) || ambiguity_tol < 0) {
+		throw vina_runtime_error("Tether ambiguity tolerance must be finite and >= 0.");
 	}
 	sz n = m_model.num_movable_atoms_for_tether();
 	if (n == 0) {
 		throw vina_runtime_error("Cannot resolve tether reference: model has no movable atoms.");
 	}
 
+	std::vector<int> claimed_by(n, -1);
 	VINA_FOR_IN(r, refs) {
 		const vec& p = refs[r].pos;
 		// Resolve to the nearest movable ligand atom by INPUT coordinate,
@@ -840,15 +885,22 @@ void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& 
 			    << ") has no movable ligand atom within " << resolve_tol << " A (nearest is " << best << " A away).";
 			throw vina_runtime_error(msg.str());
 		}
-		if (second - best < 0.5) {
+		if (second - best < ambiguity_tol) {
 			std::ostringstream msg;
 			msg.setf(std::ios::fixed, std::ios::floatfield);
 			msg << std::setprecision(3)
 			    << "Tether reference atom " << (r + 1) << " at (" << p[0] << ", " << p[1] << ", " << p[2]
 			    << ") is ambiguous: nearest movable atom is " << best << " A away, second-nearest "
-			    << second << " A (within 0.5 A of each other).";
+			    << second << " A (within " << ambiguity_tol << " A of each other).";
 			throw vina_runtime_error(msg.str());
 		}
+		if (claimed_by[best_i] >= 0) {
+			std::ostringstream msg;
+			msg << "Tether reference atom " << (r + 1) << " resolves to movable atom " << best_i
+			    << ", which is already tethered by reference atom " << (claimed_by[best_i] + 1) << ".";
+			throw vina_runtime_error(msg.str());
+		}
+		claimed_by[best_i] = (int)r;
 
 		double tol = std::isnan(refs[r].tol) ? global_tol : refs[r].tol;
 		// Reuse the existing add path: bounds check, provenance line, struct build.
@@ -863,6 +915,117 @@ void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& 
 
 void Vina::clear_tethers() {
 	m_model.clear_tethers();
+}
+
+Vina::TetherRank Vina::parse_tether_rank(const std::string& name) {
+	if (name == "clean") return TetherRank::clean;
+	if (name == "penalized") return TetherRank::penalized;
+	if (name == "filtered") return TetherRank::filtered;
+	if (name == "deviation") return TetherRank::deviation;
+	throw vina_runtime_error("Invalid --tether_rank '" + name +
+	                         "'. Expected clean, penalized, filtered or deviation.");
+}
+
+static const char* tether_rank_name(Vina::TetherRank rank) {
+	switch (rank) {
+		case Vina::TetherRank::penalized: return "penalized";
+		case Vina::TetherRank::filtered: return "filtered";
+		case Vina::TetherRank::deviation: return "deviation";
+		case Vina::TetherRank::clean: return "clean";
+	}
+	return "clean";
+}
+
+void Vina::tether_pose_metrics::add(const tether_deviation& d) {
+	if (d.violation > 0) ++violations;
+	normalized_violation += d.normalized_violation;
+	penalty += d.penalty;
+}
+
+// The caller has already placed the model at pose.
+Vina::tether_pose_metrics Vina::measure_tether_deviations(const conf& pose, std::ostream* remarks) const {
+	tether_pose_metrics total;
+	for (const auto& tether : m_model.tethers()) {
+		const auto d = eval_position_tether_deviation(tether, m_model.get_coords(tether.atom));
+		total.add(d);
+		if (remarks)
+			*remarks << std::setprecision(3)
+			         << "REMARK TETHER DEV pos atom " << tether.atom << " d " << d.distance
+			         << " tol " << tether.tol << " viol " << d.violation << '\n';
+	}
+	const fl rad_to_deg = 180.0 / pi;
+	for (const auto& tether : m_model.dihedral_tethers()) {
+		const auto d = eval_dihedral_tether_deviation(tether, pose.ligands[0].torsions[tether.torsion_index]);
+		total.add(d.flat_bottom);
+		if (remarks)
+			*remarks << std::setprecision(2)
+			         << "REMARK TETHER DEV dih tors " << tether.torsion_index
+			         << " delta_deg " << d.delta * rad_to_deg << " tol_deg " << tether.tol * rad_to_deg
+			         << " viol_deg " << d.flat_bottom.violation * rad_to_deg << '\n';
+	}
+	return total;
+}
+
+std::string Vina::tether_deviation_remarks(const conf& pose) const {
+	if (!m_model.has_tethers() && !m_model.has_dihedral_tethers())
+		return {};
+
+	std::ostringstream remarks;
+	remarks.imbue(std::locale::classic());
+	remarks << std::fixed;
+	const auto total = measure_tether_deviations(pose, &remarks);
+	// kpos / kdih: penalty is defined on RADIANS for the angular term while the dih line
+	// prints viol_deg, so without the force constants a consumer reading only the pdbqt
+	// cannot recompute `penalty`. (claude objection I-2; SPEC section 2.)
+	const double kpos = m_model.tethers().empty() ? 0.0 : m_model.tethers()[0].k;
+	const double kdih = m_model.dihedral_tethers().empty() ? 0.0 : m_model.dihedral_tethers()[0].k;
+	remarks << std::setprecision(4) << "REMARK TETHER DEV total npos " << m_model.tethers().size()
+	        << " ndih " << m_model.dihedral_tethers().size() << " nviol " << total.violations
+	        << " sumviol_norm " << total.normalized_violation << " penalty " << total.penalty
+	        << " kpos " << std::setprecision(3) << kpos << " kdih " << kdih
+	        << " rank_mode " << tether_rank_name(m_pose_tether_rank) << '\n';
+	return remarks.str();
+}
+
+bool Vina::rank_tether_poses(output_container& poses) {
+	if (m_pose_tether_rank == TetherRank::clean || poses.size() < 2
+	    || (!m_model.has_tethers() && !m_model.has_dihedral_tethers()))
+		return false;
+
+	// Read each geometry just once. The last key preserves the clean order
+	// when all the requested keys tie.
+	using rank_key = std::tuple<fl, fl, fl, sz>;
+	std::unordered_map<const output_type*, rank_key> keys;
+	keys.reserve(poses.size());
+	bool any_satisfied = false;
+	bool any_violated = false;
+	VINA_FOR_IN(i, poses) {
+		const auto& pose = poses[i];
+		const fl clean = not_max(pose.e) ? pose.e : max_fl;
+		m_model.set(pose.c);
+		const auto d = measure_tether_deviations(pose.c);
+		any_satisfied |= d.violations == 0;
+		any_violated |= d.violations != 0;
+		switch (m_pose_tether_rank) {
+			case TetherRank::penalized:
+				keys.emplace(&pose, rank_key(clean + d.penalty, 0, 0, i));
+				break;
+			case TetherRank::filtered:
+				keys.emplace(&pose, rank_key(d.violations != 0, 0, clean, i));
+				break;
+			case TetherRank::deviation:
+				keys.emplace(&pose, rank_key(d.violations, d.normalized_violation, clean, i));
+				break;
+			case TetherRank::clean:
+				break;
+		}
+	}
+	if (m_pose_tether_rank == TetherRank::filtered && (!any_satisfied || !any_violated))
+		return false;
+	poses.sort([&keys](const output_type& a, const output_type& b) {
+		return keys.at(&a) < keys.at(&b);
+	});
+	return true;
 }
 
 std::string Vina::tether_remarks() {
@@ -897,6 +1060,19 @@ void Vina::add_dihedral_tether(int torsion_index, double ref, double k, double t
 		throw vina_runtime_error("Dihedral tether torsion index out of range (ligand has "
 		                         + std::to_string(n_tors) + " torsions).");
 	}
+	if (!std::isfinite(k) || k < 0) {
+		throw vina_runtime_error("Dihedral tether force constant k must be finite and >= 0.");
+	}
+	if (!std::isfinite(tol) || tol < 0 || tol > pi) {
+		throw vina_runtime_error("Dihedral tether tolerance tol must be finite and in [0, pi] rad (0-180 deg); a wider flat bottom covers the whole circle and the restraint would never fire.");
+	}
+	const std::vector<dihedral_restraint>& existing = m_model.dihedral_tethers();
+	VINA_FOR_IN(i, existing) {
+		if (existing[i].torsion_index == (sz)torsion_index) {
+			throw vina_runtime_error("Torsion " + std::to_string(torsion_index)
+			                         + " already has a dihedral tether attached.");
+		}
+	}
 	dihedral_restraint t;
 	t.torsion_index = (sz)torsion_index;
 	t.ref = ref;
@@ -919,9 +1095,15 @@ void Vina::clear_dihedral_tethers() {
 
 std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& filename,
                                                           double global_k, double global_tol_deg) {
+	if (!std::isfinite(global_k) || global_k < 0) {
+		throw std::runtime_error("Dihedral tether force constant k must be finite and >= 0.");
+	}
+	if (!std::isfinite(global_tol_deg) || global_tol_deg < 0 || global_tol_deg > 180.0) {
+		throw std::runtime_error("Dihedral tether tolerance must be finite and in [0, 180] degrees.");
+	}
 	std::ifstream in(filename.c_str());
 	if (!in) {
-		throw vina_runtime_error("Cannot open dihedral tether file: " + filename);
+		throw std::runtime_error("Cannot open dihedral tether file: " + filename);
 	}
 
 	const double deg2rad = pi / 180.0;
@@ -942,8 +1124,12 @@ std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& fil
 		int torsion_index;
 		double ref_deg;
 		if (!(ss >> torsion_index >> ref_deg)) {
-			throw vina_runtime_error("Malformed dihedral tether file line " + std::to_string(line_number)
+			throw std::runtime_error("Malformed dihedral tether file line " + std::to_string(line_number)
 			                         + " (expected 'torsion_index ref [tol]'): " + line);
+		}
+		if (torsion_index < 0) {
+			throw std::runtime_error("Negative torsion_index on dihedral tether file line "
+			                         + std::to_string(line_number) + ": " + line);
 		}
 		// Optional third field = per-line tol; if absent, fall back to the global tol.
 		// (Read as a token first, because under C++11 a failed numeric extraction
@@ -952,16 +1138,22 @@ std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& fil
 		std::string tok;
 		if (ss >> tok) {
 			try {
-				tol_deg = std::stod(tok);
+				size_t used = 0;
+				tol_deg = std::stod(tok, &used);
+				if (used != tok.size()) throw std::invalid_argument("trailing characters");
 			} catch (const std::exception&) {
-				throw vina_runtime_error("Malformed tol on dihedral tether file line "
+				throw std::runtime_error("Malformed tol on dihedral tether file line "
 				                         + std::to_string(line_number) + ": " + line);
 			}
 			std::string extra;
 			if (ss >> extra) {
-				throw vina_runtime_error("Too many fields on dihedral tether file line " + std::to_string(line_number)
+				throw std::runtime_error("Too many fields on dihedral tether file line " + std::to_string(line_number)
 				                         + " (expected at most 3: 'torsion_index ref [tol]'): " + line);
 			}
+		}
+		if (!std::isfinite(tol_deg) || tol_deg < 0 || tol_deg > 180.0) {
+			throw std::runtime_error("tol must be in [0, 180] degrees on dihedral tether file line "
+			                         + std::to_string(line_number) + ": " + line);
 		}
 
 		dihedral_restraint t;
@@ -976,9 +1168,12 @@ std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& fil
 }
 
 std::vector<tether_restraint> read_tether_file(const std::string& filename, double global_k) {
+	if (!std::isfinite(global_k) || global_k < 0) {
+		throw std::runtime_error("Tether force constant k must be finite and >= 0.");
+	}
 	std::ifstream in(filename.c_str());
 	if (!in) {
-		throw vina_runtime_error("Cannot open tether file: " + filename);
+		throw std::runtime_error("Cannot open tether file: " + filename);
 	}
 
 	std::vector<tether_restraint> tethers;
@@ -999,12 +1194,20 @@ std::vector<tether_restraint> read_tether_file(const std::string& filename, doub
 		double x, y, z, tol;
 		std::string extra;
 		if (!(ss >> atom >> x >> y >> z >> tol)) {
-			throw vina_runtime_error("Malformed tether file line " + std::to_string(line_number)
+			throw std::runtime_error("Malformed tether file line " + std::to_string(line_number)
 			                         + " (expected 'atom x y z tol'): " + line);
 		}
 		if (ss >> extra) {
-			throw vina_runtime_error("Too many fields on tether file line " + std::to_string(line_number)
+			throw std::runtime_error("Too many fields on tether file line " + std::to_string(line_number)
 			                         + " (expected exactly 5: 'atom x y z tol'): " + line);
+		}
+		if (atom < 0) {
+			throw std::runtime_error("Negative atom index on tether file line "
+			                         + std::to_string(line_number) + ": " + line);
+		}
+		if (!std::isfinite(tol) || tol < 0) {
+			throw std::runtime_error("Negative or non-finite tol on tether file line "
+			                         + std::to_string(line_number) + ": " + line);
 		}
 
 		tether_restraint t;
@@ -1021,7 +1224,7 @@ std::vector<tether_restraint> read_tether_file(const std::string& filename, doub
 std::vector<tether_reference_atom> read_tether_reference_file(const std::string& filename) {
 	std::ifstream in(filename.c_str());
 	if (!in) {
-		throw vina_runtime_error("Cannot open tether reference file: " + filename);
+		throw std::runtime_error("Cannot open tether reference file: " + filename);
 	}
 
 	// Read every line up front so we can auto-detect the format.
@@ -1060,7 +1263,7 @@ std::vector<tether_reference_atom> read_tether_reference_file(const std::string&
 			if (!(boost::algorithm::starts_with(raw, "ATOM") || boost::algorithm::starts_with(raw, "HETATM")))
 				continue;
 			if (raw.size() < 54)
-				throw vina_runtime_error("Truncated ATOM/HETATM record on tether reference file line "
+				throw std::runtime_error("Truncated ATOM/HETATM record on tether reference file line "
 				                         + std::to_string(line_number) + ": " + raw);
 			try {
 				double x = std::stod(raw.substr(30, 8));
@@ -1071,7 +1274,7 @@ std::vector<tether_reference_atom> read_tether_reference_file(const std::string&
 				a.tol = NA; // no per-atom tol in a PDB record; use the global default
 				refs.push_back(a);
 			} catch (const std::exception&) {
-				throw vina_runtime_error("Malformed coordinates on tether reference file line "
+				throw std::runtime_error("Malformed coordinates on tether reference file line "
 				                         + std::to_string(line_number) + ": " + raw);
 			}
 		} else {
@@ -1082,7 +1285,7 @@ std::vector<tether_reference_atom> read_tether_reference_file(const std::string&
 			std::istringstream ss(trimmed);
 			double x, y, z;
 			if (!(ss >> x >> y >> z)) {
-				throw vina_runtime_error("Malformed tether reference file line " + std::to_string(line_number)
+				throw std::runtime_error("Malformed tether reference file line " + std::to_string(line_number)
 				                         + " (expected 'x y z [tol]'): " + raw);
 			}
 			// Optional fourth field = per-atom tol. Read as a token first so a
@@ -1091,15 +1294,20 @@ std::vector<tether_reference_atom> read_tether_reference_file(const std::string&
 			std::string tok;
 			if (ss >> tok) {
 				try {
-					tol = std::stod(tok);
+					size_t used = 0;
+					tol = std::stod(tok, &used);
+					if (used != tok.size()) throw std::invalid_argument("trailing characters");
 				} catch (const std::exception&) {
-					throw vina_runtime_error("Malformed tol on tether reference file line "
+					throw std::runtime_error("Malformed tol on tether reference file line "
 					                         + std::to_string(line_number) + ": " + raw);
 				}
 				std::string extra;
 				if (ss >> extra)
-					throw vina_runtime_error("Too many fields on tether reference file line " + std::to_string(line_number)
+					throw std::runtime_error("Too many fields on tether reference file line " + std::to_string(line_number)
 					                         + " (expected at most 4: 'x y z [tol]'): " + raw);
+				if (!std::isfinite(tol) || tol < 0)
+					throw std::runtime_error("Negative or non-finite tol on tether reference file line "
+					                         + std::to_string(line_number) + ": " + raw);
 			}
 			tether_reference_atom a;
 			a.pos = vec(x, y, z);
@@ -1109,7 +1317,7 @@ std::vector<tether_reference_atom> read_tether_reference_file(const std::string&
 	}
 
 	if (refs.empty())
-		throw vina_runtime_error("No reference atoms found in tether reference file: " + filename);
+		throw std::runtime_error("No reference atoms found in tether reference file: " + filename);
 
 	return refs;
 }
@@ -1218,6 +1426,8 @@ void Vina::global_search(const int exhaustiveness, const int n_poses, const doub
 	model best_model;
 	boost::optional<model> ref;
 	output_container poses;
+	m_pose_tether_rank = m_tether_rank;
+	m_tether_order_applied = false;
 	std::stringstream sstm;
 	rng generator(static_cast<rng::result_type>(m_seed));
 
@@ -1281,9 +1491,17 @@ void Vina::global_search(const int exhaustiveness, const int n_poses, const doub
 					double lig_intra = m_model.evali(m_precalculated_byatom, authentic_v); // ligand_i -- ligand_i
 					poses[i].e = all_grids + inter_pairs + intra_pairs + lig_intra;
 				}
+			} else if (m_model.has_tethers() || m_model.has_dihedral_tethers()) {
+				// The surviving poses were selected using the restrained search objective.
+				// Use a common unbound-energy offset (zero) to rank them by the
+				// reported objective before taking the best pose's intramolecular energy.
+				VINA_FOR_IN(i, poses) {
+					m_model.set(poses[i].c);
+					poses[i].e = score(0)[0];
+				}
 			}
 
-			poses.sort(); // order often changes after non_cache refinement
+			poses.sort(); // clean energy after refinement or tethered grid rescoring
 			m_model.set(poses[0].c);
 			if (m_no_refine || !m_receptor_initialized)
 				intramolecular_energy = m_model.eval_intramolecular(m_precalculated_byatom, m_grid, authentic_v);
@@ -1317,6 +1535,10 @@ void Vina::global_search(const int exhaustiveness, const int n_poses, const doub
 		// The order does not change in Vina because unbound is intra of the 1st pose
 		if (m_sf_choice == SF_AD42)
 			poses.sort();
+
+		// Keep the clean best pose as the energy reference in every mode.
+		// Other ranks only permute poses after their reported scores are final.
+		m_tether_order_applied = rank_tether_poses(poses);
 
 		// Now compute RMSD from the best model
 		// Necessary to do it in two pass for AD4 scoring function

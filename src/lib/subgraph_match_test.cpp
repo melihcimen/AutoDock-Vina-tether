@@ -2,6 +2,7 @@
 //   g++ -std=c++11 -I src/lib src/lib/subgraph_match_test.cpp \
 //       src/lib/subgraph_match.cpp src/lib/mol2.cpp src/lib/kabsch.cpp -o subgraph_match_test
 #include <iostream>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -92,7 +93,7 @@ static mol2_molecule make_kekule_benzene() {
 	return make_mol(el, bonds);
 }
 
-int main() {
+int main(int argc, char** argv) {
 	std::vector<std::string> six_c(6, "C");
 
 	// --- Test 1: benzene into benzene -> 12 automorphisms (6 rotations x 2 flips) ---
@@ -222,6 +223,80 @@ int main() {
 		check(first_rmsd > 0.5, "selection: naive first-match labeling is geometrically wrong (RMSD > 0.5 A)");
 		check(worst > 0.5, "selection: a geometrically wrong labeling exists among the matches");
 		check(best < 0.05, "selection: lowest-RMSD match recovers the alignment (RMSD ~ 0)");
+	}
+
+	// --- Test 6: partial-scaffold match for near-scaffold clusters (audit finding C-1) ---
+	{
+		std::vector<std::string> ten_c(10, "C");
+		std::vector<std::pair<std::pair<int,int>, std::string> > bonds;
+		int ringA[6] = {0, 1, 2, 3, 4, 5};
+		for (int i = 0; i < 6; ++i)
+			bonds.push_back(std::make_pair(std::make_pair(ringA[i], ringA[(i+1)%6]), std::string("ar")));
+		bonds.push_back(std::make_pair(std::make_pair(1, 6), std::string("ar")));
+		bonds.push_back(std::make_pair(std::make_pair(6, 7), std::string("ar")));
+		bonds.push_back(std::make_pair(std::make_pair(7, 8), std::string("ar")));
+		bonds.push_back(std::make_pair(std::make_pair(8, 9), std::string("ar")));
+		bonds.push_back(std::make_pair(std::make_pair(9, 0), std::string("ar")));
+		mol2_molecule naph = make_mol(ten_c, bonds);
+		query_graph q = query_graph_from_mol2(naph);
+
+		// Analog replaces peripheral atom 8 with N (quinolinic near-scaffold: 9/10 atoms match).
+		std::vector<std::string> quin_el(ten_c);
+		quin_el[8] = "N";
+		mol2_molecule quin = make_mol(quin_el, bonds);
+
+		std::vector<std::vector<int> > full = find_subgraph_matches(q, quin, MATCH_ELEMENT_CONNECTIVITY);
+		sz matched_out = 0;
+		std::vector<std::vector<int> > part = find_partial_subgraph_matches(q, quin, MATCH_ELEMENT_CONNECTIVITY, 7, matched_out);
+		check(full.empty() && !part.empty() && matched_out >= 8,
+		      "partial-scaffold: near-scaffold analog (9/10 shared core) found by find_partial_subgraph_matches");
+	}
+
+	// Match the ordered 10-atom rigid core produced by --cluster_ligands
+	// on two copies of the checked-in BACE_1 ligand. Change only C27's type.
+	if (argc != 2) {
+		check(false, "BACE_1 regression needs the path to BACE_1_ligand.mol2");
+	} else {
+		mol2_molecule analog = read_mol2(argv[1]);
+		const std::vector<std::string> names{
+			"C26", "C27", "C28", "C30", "C31", "C33", "C34", "C44", "N1", "N25"
+		};
+		std::vector<int> core_index(analog.atoms.size(), -1);
+		mol2_molecule core;
+		for (const auto& name : names) {
+			auto atom = std::find_if(analog.atoms.begin(), analog.atoms.end(),
+			                         [&](const mol2_atom& a) { return a.name == name; });
+			if (atom == analog.atoms.end()) {
+				check(false, "BACE_1 fixture lacks core atom " + name);
+				return 1;
+			}
+			core_index[atom - analog.atoms.begin()] = core.atoms.size();
+			core.atoms.push_back(*atom);
+			if (name == "C27") {
+				check(atom->sybyl == "C.ar", "BACE_1 C27 begins as an aromatic carbon");
+				atom->sybyl = "N.ar";
+				atom->element = "N";
+			}
+		}
+		for (auto bond : analog.bonds) {
+			bond.a = core_index[bond.a];
+			bond.b = core_index[bond.b];
+			if (bond.a >= 0 && bond.b >= 0)
+				core.bonds.push_back(bond);
+		}
+		core.build_adjacency();
+		const query_graph q = query_graph_from_mol2(core);
+		check(find_subgraph_matches(q, analog, MATCH_ELEMENT_CONNECTIVITY).empty(),
+		      "BACE_1 C27->N.ar has no complete match");
+		sz matched = 0;
+		auto mappings = find_partial_subgraph_matches(q, analog, MATCH_ELEMENT_CONNECTIVITY, 7, matched);
+		check(!mappings.empty() && matched == 8,
+		      "BACE_1 C27->N.ar passes the 0.7 threshold with an 8/10 maximum");
+		check(find_partial_subgraph_matches(q, analog, MATCH_ELEMENT_CONNECTIVITY, 9, matched).empty()
+		      && matched == 8, "BACE_1 below-threshold result preserves the actual maximum");
+		mappings = find_partial_subgraph_matches(q, analog, MATCH_STRICT_BONDS, 7, matched);
+		check(!mappings.empty() && matched == 7,
+		      "BACE_1 C27->N.ar also passes the 0.7 threshold with strict bonds (7/10)");
 	}
 
 	std::cout << "\n" << (failures == 0 ? "OVERALL: PASS" : "OVERALL: FAIL") << "\n";

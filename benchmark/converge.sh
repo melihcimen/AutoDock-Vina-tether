@@ -4,18 +4,20 @@
 # Idempotent per (cluster, arm, engine, exhaustiveness, seed).
 # usage: conv.sh <cluster> <arm A|C> <engine cpu|cuda|opencl> <budget> <seeds...>
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-B=$SP/bench; W=$SP/p2
-E=/home/melih/vs6env/bin
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
-G=/home/melih/Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA
-O_CL=/home/melih/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+B=${B:-$SP/bench}; W=${W:-$SP/p2}
+E=${CHEM_BIN:-$HOME/vs6env/bin}
+V=${VINA:-$HERE/../build/linux/release/vina}
+G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
+O_CL=${OPENCL_VINA:-$HERE/../../Vina-GPU-2.1/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1}
 CSV=$W/conv.csv
 [ -s "$CSV" ] || echo "cluster,member_stem,arm,engine,budget,seed,whole_molecule_rmsd,affinity,status" > "$CSV"
 
 T=$1; ARM=$2; ENG=$3; BUD=$4; shift 4; SEEDS="$@"
 D=$B/$T; CORE=$D/cores/cluster_0_rigidcore.mol2
-read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' /home/melih/AutoDock-Vina/benchmark/definitions/tight_boxes.txt)
+BOXFILE=${BOXFILE:-$HERE/definitions/tight_boxes.txt}
+read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$BOXFILE")
 M1=$(head -1 "$D/c0_members.txt"); DOCKSET=$(tail -n +2 "$D/c0_members.txt")
 
 # arm C inputs (aligned analogs + refs), built once -- same construction as P1
@@ -35,6 +37,11 @@ fi
 
 TMP=$D/p2_${ARM}_${ENG}_$BUD; mkdir -p "$TMP"
 if [ "$ARM" = A ]; then MEMBERS="$(cat "$D/c0_members.txt")"; else MEMBERS="$DOCKSET"; fi
+
+# ---- mandatory C-4 box containment gate: abort before docking if clearance fails ----
+CHECK_LIGS=()
+for m in $MEMBERS; do CHECK_LIGS+=("$D/ligs/$m.pdbqt"); done
+bash "$HERE/check_box.sh" "$SZ" "${CHECK_LIGS[@]}" || exit 1
 
 for S in $SEEDS; do
   for m in $MEMBERS; do

@@ -11,6 +11,9 @@
 #
 # Layer 1 (always runs, no docking, seconds):
 #   compiles and runs every src/lib/*_test.cpp against the real library sources.
+#   cluster_test and prepare_tether_test were added on 26 November: cluster.cpp
+#   (549 lines, it decides the data set) and prepare_tether.cpp (it decides what
+#   the restraint anchors) were the two audited files with no test at all.
 # Layer 2 (always runs, no build):
 #   flag_parity.sh -- every project CLI flag and default, compared across the
 #   CPU, CUDA and OpenCL front-ends.
@@ -26,8 +29,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 LIB=$ROOT/src/lib
-WORK=${TMPDIR:-/tmp}/vina_tests_$$
-mkdir -p "$WORK" || { echo "cannot create $WORK"; exit 1; }
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/vina_tests.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 CXX=${CXX:-g++}
@@ -50,14 +52,23 @@ run_unit() {
   if ! $CXX $CXXFLAGS -I "$LIB" -o "$WORK/$name" "$LIB/${name}.cpp" $srcs > "$WORK/$name.build" 2>&1; then
     say "BUILD FAILED"; sed 's/^/    /' "$WORK/$name.build" | head -8; fail=1; return
   fi
-  shift_args=""
+  local -a args=()
   # mol2_test needs an input file and a scratch output path.
-  if [ "$name" = "mol2_test" ]; then
-    local m=$ROOT/example/docking_with_macrocycles/data/BACE_1_ligand.mol2
-    if [ ! -f "$m" ]; then say "SKIP (no sample mol2 in example/)"; skipped=$((skipped+1)); return; fi
-    shift_args="$m $WORK/roundtrip.mol2"
-  fi
-  if "$WORK/$name" $shift_args > "$WORK/$name.out" 2>&1; then
+  case "$name" in
+    # These two build their own synthetic mol2 inputs and write outputs, so they
+    # need a writable directory of their own (one each, to avoid name collisions).
+    cluster_test|prepare_tether_test)
+      mkdir -p "$WORK/$name.d"
+      args=("$WORK/$name.d")
+      ;;
+    mol2_test|subgraph_match_test)
+      local m=$ROOT/example/docking_with_macrocycles/data/BACE_1_ligand.mol2
+      if [ ! -f "$m" ]; then say "SKIP (missing $m)"; skipped=$((skipped+1)); return; fi
+      args=("$m")
+      if [ "$name" = "mol2_test" ]; then args+=("$WORK/roundtrip.mol2"); fi
+      ;;
+  esac
+  if "$WORK/$name" "${args[@]}" > "$WORK/$name.out" 2>&1; then
     local open
     open=$(grep -c '^  OPEN ' "$WORK/$name.out" || true)
     if [ "${open:-0}" -gt 0 ]; then say "PASS ($open open finding(s))"; else say "PASS"; fi
@@ -75,6 +86,8 @@ run_unit kabsch_test              kabsch.cpp
 run_unit mol2_test                mol2.cpp
 run_unit subgraph_match_test      subgraph_match.cpp kabsch.cpp mol2.cpp
 run_unit smarts_test              smarts.cpp subgraph_match.cpp mol2.cpp kabsch.cpp
+run_unit cluster_test              cluster.cpp mol2.cpp subgraph_match.cpp kabsch.cpp
+run_unit prepare_tether_test       prepare_tether.cpp mol2.cpp subgraph_match.cpp smarts.cpp kabsch.cpp
 
 say ""
 hr; say "LAYER 2 -- cross-engine flag parity"; hr

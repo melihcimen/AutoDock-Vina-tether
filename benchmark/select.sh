@@ -9,8 +9,9 @@
 #
 # usage: select.sh <seed>   -> writes vs11_templates_<seed>.txt
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-B=$SP/bench; W=$SP/vs11
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+B=${B:-$SP/bench}; W=${W:-$SP/vs11}
 S=$1
 OUT=$W/vs11_templates_$S.txt
 : > "$OUT"

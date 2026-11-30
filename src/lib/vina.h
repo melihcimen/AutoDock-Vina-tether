@@ -69,14 +69,14 @@ private:
 
 // Reads a tether file (one restraint per line: "atom x y z tol", '#' comments
 // and blank lines ignored) and returns the parsed restraints, each with k set
-// to global_k. Throws vina_runtime_error naming the offending line on malformed
+// to global_k. Throws std::runtime_error naming the offending line on malformed
 // input. Atom-index bounds checking against movable atoms happens later, at add time.
 std::vector<tether_restraint> read_tether_file(const std::string& filename, double global_k);
 
 // Reads a dihedral tether file (one restraint per line: "torsion_index ref [tol]",
 // angles in DEGREES; a line may omit tol to fall back to global_tol_deg;
 // '#' comments and blank lines ignored). Returns restraints with angles
-// converted to RADIANS and k set to global_k. Throws vina_runtime_error
+// converted to RADIANS and k set to global_k. Throws std::runtime_error
 // naming the offending line on malformed input. Torsion-index bounds checking
 // against the primary ligand's torsions happens later, at add time.
 std::vector<dihedral_restraint> read_dihedral_tether_file(const std::string& filename,
@@ -95,12 +95,16 @@ struct tether_reference_atom {
 //       comments ignored); a line may omit tol to use the global default (NaN);
 //   (b) a .pdb/.pdbqt file: each ATOM/HETATM record's coordinate (tol = NaN).
 // Detection is by extension (.pdb/.pdbqt) or by any ATOM/HETATM line present.
-// Throws vina_runtime_error naming the offending line on malformed input.
+// Throws std::runtime_error naming the offending line on malformed input.
 // Index resolution against the loaded ligand happens later, at add time.
 std::vector<tether_reference_atom> read_tether_reference_file(const std::string& filename);
 
 class Vina {
 public:
+	enum class TetherRank { clean, penalized, filtered, deviation };
+	static TetherRank parse_tether_rank(const std::string& name);
+	void set_tether_rank(TetherRank rank) { m_tether_rank = rank; }
+
 	// Constructor
 	Vina(const std::string &sf_name="vina", int cpu=0, int seed=0, int verbosity=1, bool no_refine=false, std::function<void(double)>* progress_callback = NULL) {
 		m_verbosity = verbosity;
@@ -175,13 +179,14 @@ public:
 	void add_tether(int atom, double x, double y, double z, double k, double tol);
 	// Coordinate-based scaffold tethering: resolve each reference atom to the
 	// nearest movable ligand atom by INPUT coordinate, then add a position
-	// tether. Aborts (throws) on an unmatched (nearest > resolve_tol) or ambiguous
-	// (second-nearest within 0.5 A) reference atom. global_tol applies to any
-	// reference atom whose per-atom tol was omitted. resolve_tol (default 0.3 A)
-	// is the coordinate-resolution radius; leaving it at 0.3 keeps existing
-	// behavior byte-identical.
+	// tether. Aborts (throws) on an unmatched (nearest > resolve_tol), ambiguous
+	// (second-nearest within ambiguity_tol), or duplicate-target reference atom.
+	// global_tol applies to any reference atom whose per-atom tol was omitted.
+	// resolve_tol (default 0.3 A) and ambiguity_tol (default 0.5 A) keep existing
+	// behavior byte-identical when left at defaults.
 	void add_tethers_from_reference(const std::vector<tether_reference_atom>& refs, double k,
-	                                double global_tol, double resolve_tol = 0.3);
+	                                double global_tol, double resolve_tol = 0.3,
+	                                double ambiguity_tol = 0.5);
 	void clear_tethers();
 	// Dihedral tether: ref and tol in RADIANS, k in kcal/mol/rad^2. torsion_index
 	// is 0-based into the primary ligand's torsions (DFS/BRANCH order).
@@ -222,8 +227,21 @@ private:
 	// others
 	int m_verbosity;
 	bool m_no_refine;
+	TetherRank m_tether_rank = TetherRank::clean;
+	TetherRank m_pose_tether_rank = TetherRank::clean;
+	bool m_tether_order_applied = false;
 	std::function<void(double)>* m_progress_callback;
 
+	struct tether_pose_metrics {
+		sz violations = 0;
+		fl normalized_violation = 0;
+		fl penalty = 0;
+		void add(const tether_deviation& d);
+	};
+	tether_pose_metrics measure_tether_deviations(const conf& pose, std::ostream* remarks = nullptr) const;
+	std::string tether_deviation_remarks(const conf& pose) const;
+	bool rank_tether_poses(output_container& poses);
+	double pose_energy_limit(double energy_range) const;
 	std::string vina_remarks(output_type& pose, fl lb, fl ub);
 	std::string tether_remarks(); // provenance REMARK TETHER records for the output pdbqt ("" if none)
 	output_container remove_redundant(const output_container& in, fl min_rmsd);

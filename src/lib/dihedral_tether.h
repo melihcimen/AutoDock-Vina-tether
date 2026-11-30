@@ -1,7 +1,7 @@
 #ifndef VINA_DIHEDRAL_TETHER_H
 #define VINA_DIHEDRAL_TETHER_H
 
-#include "common.h"
+#include "tether.h"
 
 // Dihedral (torsion-angle) tether: a flat-bottom quadratic restraint that
 // biases a ligand rotatable-bond torsion toward a reference value. This is
@@ -25,6 +25,17 @@ struct dihedral_restraint {
 	fl k;             // force constant (kcal/mol/rad^2)
 	fl tol;           // tolerance (radians); no penalty within this angular deviation
 };
+
+struct dihedral_tether_deviation {
+	fl delta; // signed wrapped difference in radians
+	tether_deviation flat_bottom;
+};
+
+inline dihedral_tether_deviation eval_dihedral_tether_deviation(const dihedral_restraint& tether,
+                                                               fl angle) {
+	const fl delta = normalized_angle(angle - tether.ref);
+	return {delta, eval_flat_bottom_deviation(std::abs(delta), tether.tol, tether.k)};
+}
 
 // Computes the flat-bottom quadratic penalty energy over all dihedral
 // restraints, and accumulates the penalty gradient dE/dtheta into

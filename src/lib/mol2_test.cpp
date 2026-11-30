@@ -3,6 +3,7 @@
 //       -lboost_filesystem -lboost_system -o mol2_test
 // Usage: mol2_test <input.mol2> <tmp_out.mol2>
 #include <iostream>
+#include <fstream>
 #include <cmath>
 #include "mol2.h"
 
@@ -40,6 +41,25 @@ int main(int argc, char** argv) {
 		    a.bonds[i].type != b.bonds[i].type) ++bond_mismatch;
 	if (bond_mismatch) { std::cout << "  FAIL " << bond_mismatch << " bond(s) differ\n"; ++failures; }
 	else std::cout << "  PASS all bonds preserved\n";
+
+	// Multi-molecule mol2 test: read_mol2 must return only the first block,
+	// while read_multi_mol2 returns both blocks.
+	{
+		std::ofstream multi(argv[2]);
+		for (sz i = 0; i < a.raw_lines.size(); ++i) multi << a.raw_lines[i] << "\n";
+		for (sz i = 0; i < a.raw_lines.size(); ++i) multi << a.raw_lines[i] << "\n";
+		multi.close();
+
+		mol2_molecule first_only = read_mol2(argv[2]);
+		std::vector<mol2_molecule> both = read_multi_mol2(argv[2]);
+		if (first_only.atoms.size() != a.atoms.size() || first_only.bonds.size() != a.bonds.size() || both.size() != 2) {
+			std::cout << "  FAIL multi-block read_mol2 returned " << first_only.atoms.size()
+			          << " atoms (expected " << a.atoms.size() << "), multi=" << both.size() << "\n";
+			++failures;
+		} else {
+			std::cout << "  PASS read_mol2 extracts only the first block on multi-mol2 input\n";
+		}
+	}
 
 	std::cout << (failures == 0 ? "OVERALL: PASS\n" : "OVERALL: FAIL\n");
 	return failures == 0 ? 0 : 1;

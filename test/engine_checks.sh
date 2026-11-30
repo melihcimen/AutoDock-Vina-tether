@@ -14,14 +14,17 @@
 #
 # Paths:
 #   VINA        default build/linux/release/vina  (this tree)
-#   STOCK_VINA  default /home/melih/OldAuto/AutoDock-Vina/build/linux/release/vina
+#   STOCK_VINA  default $HOME/OldAuto/AutoDock-Vina/build/linux/release/vina
 # ============================================================================
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 VINA=${VINA:-$ROOT/build/linux/release/vina}
-STOCK=${STOCK_VINA:-/home/melih/OldAuto/AutoDock-Vina/build/linux/release/vina}
+STOCK=${STOCK_VINA:-$HOME/OldAuto/AutoDock-Vina/build/linux/release/vina}
+PARENT=$(cd "$ROOT/.." && pwd)   # GPU engines default to THIS tree's siblings, not an absolute path
+CUDA_BIN=${CUDA_REPO:-$PARENT/Vina-CUDA/Vina-CUDA_v1.1}/Vina-GPU-2-1-CUDA
+OPENCL_BIN=${OPENCL_REPO:-$PARENT/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1}/AutoDock-Vina-GPU-2-1
 WORK=${TMPDIR:-/tmp}/vina_engine_$$
 mkdir -p "$WORK"; trap 'rm -rf "$WORK"' EXIT
 
@@ -78,6 +81,69 @@ else
     diff "$WORK/stock.body" "$WORK/mod.body" | head -6 | sed 's/^/      /'
     fail=1
   fi
+fi
+
+# --- E1 / E2: Cross-engine non-docking golden-file parity --------------------
+SAMPLE_MOL2=$ROOT/example/docking_with_macrocycles/data/BACE_1_ligand.mol2
+if ! need "$VINA" "$CUDA_BIN" "$OPENCL_BIN" "$SAMPLE_MOL2"; then
+  echo "  SKIP  E1/E2 cross-engine prep parity -- need CPU, CUDA, OpenCL binaries and $SAMPLE_MOL2"
+else
+  printf '  %-34s ' "E1 cross-engine --cluster_ligands"
+  cat "$SAMPLE_MOL2" "$SAMPLE_MOL2" > "$WORK/db2.mol2"
+  e1_ok=1
+  for pair in "cpu:$VINA" "cuda:$CUDA_BIN" "opencl:$OPENCL_BIN"; do
+    tag=${pair%%:*}; bin=${pair#*:}
+    "$bin" --cluster_ligands --rigid_core --database "$WORK/db2.mol2" \
+           --out_clusters "$WORK/cl_${tag}.txt" --core_dir "$WORK/cores_${tag}" \
+           > "$WORK/cl_${tag}.log" 2>&1 || e1_ok=0
+  done
+  if [ $e1_ok -eq 1 ] && cmp -s "$WORK/cl_cpu.txt" "$WORK/cl_cuda.txt" \
+     && cmp -s "$WORK/cl_cpu.txt" "$WORK/cl_opencl.txt" \
+     && cmp -s "$WORK/cores_cpu/cluster_0_rigidcore.mol2" "$WORK/cores_cuda/cluster_0_rigidcore.mol2" \
+     && cmp -s "$WORK/cores_cpu/cluster_0_rigidcore.mol2" "$WORK/cores_opencl/cluster_0_rigidcore.mol2"; then
+    echo "PASS"
+  else
+    echo "FAIL -- --cluster_ligands output differs across CPU/CUDA/OpenCL"
+    fail=1
+  fi
+
+  printf '  %-34s ' "E2 cross-engine --prepare_tether"
+  e2_ok=1
+  for pair in "cpu:$VINA" "cuda:$CUDA_BIN" "opencl:$OPENCL_BIN"; do
+    tag=${pair%%:*}; bin=${pair#*:}
+    "$bin" --prepare_tether --ref "$SAMPLE_MOL2" --analog "$SAMPLE_MOL2" \
+           --scaffold_mol2 "$WORK/cores_cpu/cluster_0_rigidcore.mol2" \
+           --out_ligand "$WORK/al_${tag}.mol2" --out_ref "$WORK/ref_${tag}.txt" \
+           > "$WORK/pt_${tag}.log" 2>&1 || e2_ok=0
+  done
+  if [ $e2_ok -eq 1 ] && cmp -s "$WORK/al_cpu.mol2" "$WORK/al_cuda.mol2" \
+     && cmp -s "$WORK/al_cpu.mol2" "$WORK/al_opencl.mol2" \
+     && cmp -s "$WORK/ref_cpu.txt" "$WORK/ref_cuda.txt" \
+     && cmp -s "$WORK/ref_cpu.txt" "$WORK/ref_opencl.txt"; then
+    echo "PASS"
+  else
+    echo "FAIL -- --prepare_tether output differs across CPU/CUDA/OpenCL"
+    fail=1
+  fi
+fi
+
+# --- E3: Input validation (negative tol/k and duplicate atom rejection) ------
+if ! need "$VINA" "$REC" "$LIG"; then
+  echo "  SKIP  E3 input validation -- missing binary or example inputs"
+else
+  printf '  %-34s ' "E3 negative tol & duplicate atom"
+  printf '0 15.0 53.0 16.0 -0.5\n' > "$WORK/bad_neg_tol.txt"
+  printf '0 15.0 53.0 16.0 0.5\n0 16.0 53.0 16.0 0.5\n' > "$WORK/bad_dup_atom.txt"
+  e3_ok=1
+  if "$VINA" --receptor "$REC" --ligand "$LIG" $BOX --score_only \
+             --tether_file "$WORK/bad_neg_tol.txt" > "$WORK/e3_neg.log" 2>&1; then
+    e3_ok=0
+  fi
+  if "$VINA" --receptor "$REC" --ligand "$LIG" $BOX --score_only \
+             --tether_file "$WORK/bad_dup_atom.txt" > "$WORK/e3_dup.log" 2>&1; then
+    e3_ok=0
+  fi
+  if [ $e3_ok -eq 1 ]; then echo "PASS"; else echo "FAIL -- accepted invalid tether input"; fail=1; fi
 fi
 
 echo ""

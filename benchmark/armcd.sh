@@ -10,20 +10,29 @@
 #
 # usage: armcd.sh <arm C|D|Df> <cluster>
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-B=$SP/bench; W=$SP/vs11
-E=/home/melih/vs6env/bin
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
-G=/home/melih/Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA
-CSV=$W/arms_tight.csv
-SEEDS="42 7 1234 99 2718"
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+B=${B:-$SP/bench}; W=${W:-$SP/vs11}
+E=${CHEM_BIN:-$HOME/vs6env/bin}
+V=${VINA:-$HERE/../build/linux/release/vina}
+G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
+BOXTAG=${BOXTAG:-tight}
+CSV=${CSV:-$W/arms_$BOXTAG.csv}
+SEEDS=${SEEDS:-"42 7 1234 99 2718"}
 ARM=$1; T=$2
 D=$B/$T
 CORE=$D/cores/cluster_0_rigidcore.mol2
-read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$W/tight_boxes.txt")
+BOXFILE=${BOXFILE:-$W/tight_boxes.txt}
+[ -f "$BOXFILE" ] || BOXFILE="$HERE/definitions/tight_boxes.txt"
+read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$BOXFILE")
 
 M1=$(head -1 "$D/c0_members.txt")
 DOCKSET=$(tail -n +2 "$D/c0_members.txt")
+
+# ---- mandatory C-4 box containment gate: abort before docking if clearance fails ----
+CHECK_LIGS=()
+for m in $DOCKSET; do CHECK_LIGS+=("$D/ligs/$m.pdbqt"); done
+bash "$HERE/check_box.sh" "$SZ" "${CHECK_LIGS[@]}" || exit 1
 
 [ -s "$CSV" ] || echo "cluster,member_stem,arm,seed,whole_molecule_rmsd,rigid_core_rmsd,affinity,resolved,status,template" > "$CSV"
 
@@ -38,8 +47,8 @@ for S in $SEEDS; do
   # ---- pick template member + its pose ------------------------------------
   case "$ARM" in
     C)  TM=$M1; TP=$D/mol2/$TM.mol2 ;;
-    D)  TM=$(awk -v t="$T" '$1==t{print $2}' "$W/vs11_templates_$S.txt"); TP=$D/out_tight_$S/${TM}_top.mol2 ;;
-    Df) TM=$(awk -v t="$T" '/rule-selected template/{if($1==t)print $NF}' /home/melih/AutoDock-Vina/benchmark/results/vs9_arm_d_templates.txt); TP=$D/out_tight_$S/${TM}_top.mol2 ;;
+    D)  TM=$(awk -v t="$T" '$1==t{print $2}' "${TPLFILE:-$W/vs11_templates_$S.txt}"); TP=$D/out_${BOXTAG}_$S/${TM}_top.mol2 ;;
+    Df) TM=$(awk -v t="$T" '/rule-selected template/{if($1==t)print $NF}' "$HERE/results/vs9_arm_d_templates.txt"); TP=$D/out_${BOXTAG}_$S/${TM}_top.mol2 ;;
   esac
   if [ -z "$TM" ] || [ ! -s "$TP" ]; then
     for m in $DOCKSET; do echo "$T,$m,$ARM,$S,NA,NA,NA,NA,no_template,${TM:-none}" >> "$CSV"; done
@@ -47,9 +56,9 @@ for S in $SEEDS; do
   fi
 
   # ---- build the tether references for the 7 analogs ----------------------
-  AN=$W/an_${T}_${ARM}_$S.mol2; : > "$AN"
+  AN=$W/an_${T}_${ARM}_${BOXTAG}_$S.mol2; : > "$AN"
   for m in $DOCKSET; do /bin/cat "$D/mol2/$m.mol2" >> "$AN"; done
-  RD=$D/ref_${ARM}_$S; rm -rf "$RD"; mkdir -p "$RD"
+  RD=$D/ref_${ARM}_${BOXTAG}_$S; rm -rf "$RD"; mkdir -p "$RD"
   $V --prepare_tether --prepare_batch --ref "$TP" --analogs "$AN" \
      --scaffold_mol2 "$CORE" --out_dir "$RD" > "$RD/prep.log" 2>&1
 
@@ -59,7 +68,7 @@ for S in $SEEDS; do
   # position (which is every arm-D case). Meeko cannot kekulize the ar-bond mol2
   # directly, so round-trip through SDF -- this keeps the CANONICAL Meeko prep
   # and changes only the coordinates.
-  LD=$D/lig_${ARM}_$S; rm -rf "$LD"; mkdir -p "$LD"
+  LD=$D/lig_${ARM}_${BOXTAG}_$S; rm -rf "$LD"; mkdir -p "$LD"
   for m in $DOCKSET; do
     [ -s "$RD/$m.mol2" ] || continue
     $E/obabel "$RD/$m.mol2" -O "$LD/$m.sdf" >/dev/null 2>&1
@@ -67,7 +76,18 @@ for S in $SEEDS; do
     rm -f "$LD/$m.sdf"
     [ -s "$LD/$m.pdbqt" ] || rm -f "$LD/$m.pdbqt"
   done
-  O=$D/out_${ARM}_$S; rm -rf "$O"; mkdir -p "$O"
+  # C-4 kapisi, hizalanmis analoglar uzerinde. `exit 1` yapmak bu (kume,seed)
+  # hucresini CSV'de GORUNMEZ birakiyordu: arm D cdk8'de seed 7/1234/99/2718
+  # required 17.144 A for the aligned lig_20 while the canonical box was 17.143 A, so
+  # the gate refused and 28 rows vanished silently; a majority vote then decided 7
+  # ligands from a single seed. A refusal is now written as a row (criterion 7).
+  if ! bash "$HERE/check_box.sh" "$SZ" "$LD"/*.pdbqt > "$LD/boxgate.log" 2>&1; then
+    for m in $DOCKSET; do echo "$T,$m,$ARM,$S,NA,NA,NA,NA,box_gate_refused,$TM" >> "$CSV"; done
+    echo "$T arm=$ARM seed=$S BOX GATE REFUSED -- kayit dusuldu, sonraki seed"
+    grep -E 'FAIL|BOX CHECK' "$LD/boxgate.log" | tail -2
+    continue
+  fi
+  O=$D/out_${ARM}_${BOXTAG}_$S; rm -rf "$O"; mkdir -p "$O"
   $G --receptor "$D/receptor.pdbqt" --ligand_directory "$LD" --output_directory "$O" \
      --ref_dir "$RD" --out_table "$O/table.csv" \
      --center_x "$CX" --center_y "$CY" --center_z "$CZ" \
@@ -82,8 +102,9 @@ for S in $SEEDS; do
     [ "$TETH" = "0" ] && HASREF=no
     P=$O/${m}_out.pdbqt
     if [ ! -s "$P" ]; then
-      if [ "$HASREF" = yes ]; then echo "$T,$m,$ARM,$S,NA,NA,NA,refused,skipped_unresolved,$TM" >> "$CSV"
-      else                          echo "$T,$m,$ARM,$S,NA,NA,NA,NA,no_output,$TM" >> "$CSV"; fi
+      if [ ! -s "$RD/$m.mol2" ]; then echo "$T,$m,$ARM,$S,NA,NA,NA,unaligned,unaligned_scaffold,$TM" >> "$CSV"
+      elif [ "$HASREF" = yes ]; then  echo "$T,$m,$ARM,$S,NA,NA,NA,refused,skipped_unresolved,$TM" >> "$CSV"
+      else                            echo "$T,$m,$ARM,$S,NA,NA,NA,NA,no_output,$TM" >> "$CSV"; fi
       continue
     fi
     aff=$(awk '/^REMARK VINA RESULT/{print $4; exit}' "$P")
@@ -101,7 +122,14 @@ for S in $SEEDS; do
            awk '{dx=$1-$4;dy=$2-$5;dz=$3-$6;s+=dx*dx+dy*dy+dz*dz;n++}
                 END{if(n)printf "%.3f",sqrt(s/n); else printf "NA"}')
     fi
-    echo "$T,$m,$ARM,$S,$wm,$rc,$aff,$HASREF,ok,$TM" >> "$CSV"
+    # obrms 'inf'/'nan'/empty IS NOT A MEASUREMENT; see the same block in armC_knobs.sh
+    # and benchmark/HEADLINE.md. Every script carries the SAME classification for it;
+    # farkli betiklerin farkli siniflamasi bu deponun 5. hata sinifidir.
+    ST_RMSD=ok
+    case "$wm" in
+      inf|-inf|nan|NaN|INF|NA) ST_RMSD=rmsd_error;;
+    esac
+    echo "$T,$m,$ARM,$S,$wm,$rc,$aff,$HASREF,$ST_RMSD,$TM" >> "$CSV"
   done
   echo "$T arm=$ARM seed=$S done (template $TM)"
 done

@@ -12,29 +12,55 @@
 # Engine repos are located by environment variable, else by the default paths.
 # A missing repo is reported as SKIP with its path, never passed over silently.
 #
-#   CUDA_REPO    default /home/melih/Vina-CUDA/Vina-CUDA_v1.1
-#   OPENCL_REPO  default /home/melih/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1
+#   CUDA_REPO    default <this repo's parent>/Vina-CUDA/Vina-CUDA_v1.1
+#   OPENCL_REPO  default <this repo's parent>/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1
+#
+# These defaults MUST stay relative to this repo. They used to be absolute
+# ($HOME/Vina-*), which made the test compare the CPU front-end of the
+# tree it lives in against the GPU front-ends of a DIFFERENT, older tree --
+# precisely the 'runs in a condition other than the one recorded' failure the
+# header above warns about. It reported dihedral_tether_dir as CPU-only long
+# after that flag had been added to both GPU front-ends of this tree.
 # ============================================================================
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 CPU_MAIN=$ROOT/src/main/main.cpp
-CUDA_MAIN=${CUDA_REPO:-/home/melih/Vina-CUDA/Vina-CUDA_v1.1}/main/main.cpp
-OPENCL_MAIN=${OPENCL_REPO:-/home/melih/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1}/main/main.cpp
+PARENT=$(cd "$ROOT/.." && pwd)
+CUDA_MAIN=${CUDA_REPO:-$PARENT/Vina-CUDA/Vina-CUDA_v1.1}/main/main.cpp
+OPENCL_MAIN=${OPENCL_REPO:-$PARENT/Vina-GPU-2.1/AutoDock-Vina-GPU-2.1}/main/main.cpp
 
 # Flags the project added. Engine-specific-by-design entries are listed in
 # EXPECTED_CPU_ONLY / EXPECTED_GPU_ONLY and are reported as INFO, not failure.
 FLAGS="tether_atom tether_x tether_y tether_z tether_k tether_tol tether_file
-tether_reference tether_resolve_tol dihedral_tether_file dihedral_tether_k
-dihedral_tether_tol prepare_tether scaffold_smarts scaffold_strict prepare_batch
+tether_reference tether_resolve_tol tether_ambiguity_tol dihedral_tether_file dihedral_tether_k
+dihedral_tether_tol prepare_tether scaffold_smarts scaffold_strict scaffold_min_frac prepare_batch
 cluster_ligands cluster_strict rigid_core core_dir out_dir out_ligand out_ref
-ref ref_dir analog analogs screen batch dihedral_tether_dir ligand_directory"
+ref ref_dir analog analogs screen batch dihedral_tether_dir ligand_directory
+tether_rank database sim max_core min_core out_clusters out_table scaffold_mol2 ligand_dir"
 
-EXPECTED_CPU_ONLY="tether_atom tether_x tether_y tether_z screen batch dihedral_tether_dir"
+# dihedral_tether_dir dalga 3'te iki GPU motoruna da eklendi (CPU --screen paritesi),
+# so it is no longer CPU-only: the parity test REQUIRES it in all three engines.
+EXPECTED_CPU_ONLY="tether_atom tether_x tether_y tether_z screen batch ligand_dir"
+# ligand_dir / ligand_directory: two NAMES for the same job. CPU takes --ligand_dir,
+# --ligand_directory kabul ediyor; karsi tarafa verilen ad REDDEDILIYOR (sessizce
+# yutulmuyor -- ikisi de allow_unregistered kullanmiyor, canli sinandi: "Command line
+# parse error: unrecognised option" + exit 1). Yani tehlike sinifi "sessiz yanlis
+# kosul" DEGIL, kullanilabilirlik tutarsizligi. Yine de kayda geciyor ki birleşik
+# so that whoever writes a driver script does not assume the two names are identical.
+ALIAS_NOTE="ligand_dir(CPU) == ligand_directory(GPU) -- same function, different name"
 EXPECTED_GPU_ONLY="ligand_directory"
 
-in_list() { case " $2 " in *" $1 "*) return 0;; *) return 1;; esac; }
+# DIKKAT: eskiden `case " $2 " in *" $1 "*)` idi. FLAGS cok satirli bir dize
+# a flag sitting at the end of a line (dihedral_tether_k, for example) carried a
+# NEWLINE rather than a SPACE as its separator and was not found. Harmless while the
+# kesfetme kapisi cok satirli listeye bakinca sekiz bayragi "kapsanmiyor" sandi.
+# Butun bosluk turlerini tek bosluga indir.
+in_list() {
+  local hay; hay=$(printf '%s' "$2" | tr -s '[:space:]' ' ')
+  case " $hay " in *" $1 "*) return 0;; *) return 1;; esac
+}
 
 has_flag() { grep -q "\"$1\"" "$2" 2>/dev/null; }
 
@@ -49,6 +75,59 @@ for f in $CPU_MAIN $CUDA_MAIN $OPENCL_MAIN; do
   [ -f "$f" ] || { echo "  SKIP  engine front-end not found: $f"; missing=1; }
 done
 if [ ! -f "$CPU_MAIN" ]; then echo "  FAIL  CPU front-end missing, cannot compare"; exit 1; fi
+
+# --- KESFETME KAPISI -------------------------------------------------------
+# Elle tutulan FLAGS listesi 22 Kasim'da DOKUZ bayragin gerisinde kalmisti
+# (tether_rank, database, sim, max_core, min_core, out_clusters, out_table,
+# scaffold_mol2, ligand_dir). Sekizi uc motorda da vardi -- yani parite fiilen
+# duruyordu ama test onu HIC sinamiyordu; tether_rank ise 19 Kasim'da gercekten
+# kirikti (spec.cpu.S3). Bir bayragin listeye eklenmesini insan hafizasina
+# birakmak yerine, CPU on yuzunde KAYITLI olup stok Vina'da OLMAYAN her secenek
+# otomatik kesfedilir ve listede olmasi SART kosulur.
+# REFERANS IKILI. Buna "stok Vina" demek YANLISTI ve 23 Kasim'da duzeltildi:
+# $HOME/OldAuto/AutoDock-Vina surumu `93cdc3d-mod`, icinde `tether.cpp` var ve
+# --help_advanced'inde SEKIZ tether bayragi gosteriyor (enable_tether, tether_atom,
+# tether_file, tether_ref_x/y/z, tether_tolerance, tether_weight). Yani bu projenin
+# an OLDER generation of this project, not upstream. There is no pristine upstream
+# dort kopyanin dordu de `-mod` ve hepsinde tether kaynagi var.
+# Sonucu: referansin kendisi bir proje bayragi tasiyorsa, o bayrak "stok" sayilir ve
+# ESCAPES the discovery gate. AutoDock-Vina-v0 (same version, but with the tether flag
+# OFF) is the better reference and is therefore the default; see also ALWAYS_PROJECT
+# listesi kapinin referansin safligina BAGIMLI OLMAMASINI sagliyor.
+REF_V0=$HOME/OldAuto/AutoDock-Vina-v0/build/linux/release/vina
+STOCK_BIN=${STOCK_VINA:-$REF_V0}
+[ -x "$STOCK_BIN" ] || STOCK_BIN=$HOME/OldAuto/AutoDock-Vina/build/linux/release/vina
+# Referans ne olursa olsun PROJE BAYRAGI sayilacaklar:
+ALWAYS_PROJECT="enable_tether tether_atom tether_file tether_ref_x tether_ref_y tether_ref_z
+tether_tolerance tether_weight tether_k tether_tol tether_rank tether_reference"
+if [ -x "$STOCK_BIN" ]; then
+  _reg() { grep -oE '\("[a-z_0-9]+",[[:space:]]*(po::)?(value<|bool_switch)' "$1" \
+           | sed -E 's/\("([a-z_0-9]+)".*/\1/' | LC_ALL=C sort -u; }
+  _stock=$("$STOCK_BIN" --help_advanced 2>/dev/null | grep -oE '^ *--[a-z_0-9]+' \
+           | tr -d ' -' | LC_ALL=C sort -u)
+  _uncovered=""
+  while IFS= read -r fl; do
+    [ -n "$fl" ] || continue
+    if ! in_list "$fl" "$ALWAYS_PROJECT"; then
+      printf '%s\n' "$_stock" | grep -qx "$fl" && continue        # present in the reference: not a project flag
+    fi
+    in_list "$fl" "$FLAGS" && continue
+    in_list "$fl" "$EXPECTED_CPU_ONLY" && continue
+    in_list "$fl" "$EXPECTED_GPU_ONLY" && continue
+    _uncovered="$_uncovered $fl"
+  done <<< "$(_reg "$CPU_MAIN")"
+  if [ -n "$_uncovered" ]; then
+    echo "  FAIL  bu testin kapsamadigi proje bayragi(lari):$_uncovered"
+    echo "        FLAGS listesine ekle (ya da gerekceli olarak EXPECTED_*'a)."
+    fail=1
+  else
+    echo "  kesfetme: CPU on yuzundeki her proje bayragi bu testte kapsanmis (referans: $STOCK_BIN)"
+  fi
+else
+  echo "  SKIP  kesfetme kapisi: referans ikili yok ($STOCK_BIN) -- STOCK_VINA ile gosterin."
+  missing=1
+fi
+echo ""
 
 printf '  %-22s %-5s %-5s %-7s %s\n' flag CPU CUDA OpenCL note
 for fl in $FLAGS; do
@@ -74,7 +153,7 @@ done
 
 echo ""
 echo "  defaults (numeric flags present on all three):"
-for fl in tether_k tether_tol tether_resolve_tol dihedral_tether_k dihedral_tether_tol; do
+for fl in tether_k tether_tol tether_resolve_tol tether_ambiguity_tol dihedral_tether_k dihedral_tether_tol scaffold_min_frac; do
   dc=$(default_of "$fl" "$CPU_MAIN")
   du=$([ -f "$CUDA_MAIN" ] && default_of "$fl" "$CUDA_MAIN" || echo "?")
   do_=$([ -f "$OPENCL_MAIN" ] && default_of "$fl" "$OPENCL_MAIN" || echo "?")
@@ -87,6 +166,8 @@ for fl in tether_k tether_tol tether_resolve_tol dihedral_tether_k dihedral_teth
   printf '  %-22s CPU=%-7s CUDA=%-7s OpenCL=%-7s %s\n' "$fl" "${dc:-?}" "$du" "$do_" "$st"
 done
 
+echo ""
+echo "  not: $ALIAS_NOTE"
 echo ""
 if [ $fail -eq 0 ]; then
   if [ $missing -eq 1 ]; then

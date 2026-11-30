@@ -40,7 +40,7 @@ directory is sufficient** — nothing below depends on a scratchpad.
 
 ## Durable inputs (not in this repo — vendored upstream data)
 
-`/home/melih/tether_benchmarks/plb/data/<target>/` containing:
+`$HOME/tether_benchmarks/plb/data/<target>/` containing:
 - `01_protein/crd/protein.pdb` — the receptor
 - `02_ligands/ligands.sdf` — the congeneric series, crystal poses, one record per ligand titled by id
 
@@ -81,9 +81,14 @@ and the resulting values are frozen in `definitions/boxes.txt` so a rerun can be
 
 #### Provenance and honest limitations of this formula (VS10)
 
-**Origin.** The `+20 Å, cap 40` rule enters the repo with the VS8 durability kit (`1954ad6`); it was
-carried forward from the pre-VS8 scratchpad staging and **has no recorded derivation**. It was never
-justified against an external protocol.
+**Origin.** The `+20 Å, cap 40` rule enters the repo with the VS8 durability kit — the commit whose
+subject is *"VS8 Phase 1: durable benchmark regeneration kit (scratchpad has been wiped 3x)"*, tree
+`63e6973` (`bc58aea` as of 2026-11-19; cited as `1954ad6` before the 2026-10-08 history rewrite, which
+stripped `Co-Authored-By` trailers and changed every commit hash while leaving trees and dates
+untouched — audit finding O-4). Resolve it with
+`git log --all --format='%h %T %s' --grep='VS8 Phase 1'`. It was carried forward from the pre-VS8
+scratchpad staging and **has no recorded derivation**. It was never justified against an external
+protocol.
 
 **It is not validated against the reference paper.** No copy of the ssBind reference (Kubincová &
 Çınaroğlu) is present on this machine, and no box protocol is recorded in any local document. **Whether

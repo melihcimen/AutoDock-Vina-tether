@@ -151,6 +151,8 @@ Thank you!\n";
 		double tether_k = 5.0;     // default force constant
 		double tether_tol = 0.5;   // default (global) tolerance (Angstrom)
 		double tether_resolve_tol = 0.3; // coordinate-resolution radius for --tether_reference (default 0.3 = unchanged)
+		double tether_ambiguity_tol = 0.5; // second-nearest ambiguity gap for --tether_reference (default 0.5 = unchanged)
+		std::string tether_rank;
 		std::string tether_file;   // path to multi-atom tether file; empty = not used
 		std::string tether_reference; // path to coordinate reference file (indices resolved internally); empty = not used
 		// dihedral (torsion-angle) tethering
@@ -167,6 +169,7 @@ Thank you!\n";
 		std::string pt_out_ligand;      // aligned analog output (mol2)
 		std::string pt_out_ref;         // reference-coordinate output for --tether_reference
 		bool pt_strict = false;         // require bond order/aromatic to match during scaffold matching
+		double scaffold_min_frac = 0.7; // minimum connected query-atom fraction for partial-scaffold fallback in batch mode
 
 		// --prepare_tether --batch (STEP 3 of the screening pipeline)
 		bool pt_batch = false;          // loop the alignment over a multi-mol2 of cluster members
@@ -261,7 +264,7 @@ Thank you!\n";
 			("score_only",     bool_switch(&score_only),     "score only - search space can be omitted")
 			("local_only",     bool_switch(&local_only),     "do local search only")
 			("unbound_energy", value<double>(&unbound_energy)->default_value(unbound_energy), "Explicitly set the Unbound System's Energy for --score_only jobs")
-			("no_refine", bool_switch(&no_refine),  "when --receptor is provided, do not use explicit receptor atoms (instead of precalculated grids) for: (1) local optimization and scoring after docking, (2) --local_only jobs, and (3) --score_only jobs")
+			("no_refine", bool_switch(&no_refine),  "when --receptor is provided, do not use explicit receptor atoms (instead of precalculated grids) for: (1) local optimization and scoring after docking, (2) --local_only jobs, and (3) --score_only jobs. With tethers, candidate selection uses the restrained objective; surviving poses are ranked by their reported, penalty-free affinity.")
 			("force_even_voxels", bool_switch(&force_even_voxels),  "calculated grid maps will have an even number of voxels (intervals) in each dimension (odd number of grid points)")
 			("randomize_only", bool_switch(&randomize_only), "randomize input, attempting to avoid clashes")
 
@@ -312,6 +315,8 @@ Thank you!\n";
 			("dihedral_tether_k", value<double>(&dihedral_tether_k)->default_value(5.0), "dihedral tether force constant (kcal/mol/rad^2)")
 			("dihedral_tether_tol", value<double>(&dihedral_tether_tol)->default_value(10.0), "dihedral tether tolerance (degrees); no penalty within this angular deviation")
 			("tether_resolve_tol", value<double>(&tether_resolve_tol)->default_value(0.3), "[--tether_reference] coordinate-resolution radius (Angstrom): a reference atom must have an input-ligand atom within this distance to resolve. Default 0.3 (unchanged). Raise it if the input pose is slightly perturbed relative to the reference (e.g. re-perceived geometry).")
+			("tether_ambiguity_tol", value<double>(&tether_ambiguity_tol)->default_value(0.5), "[--tether_reference] minimum gap (Angstrom) between the nearest and second-nearest movable ligand atoms for an unambiguous coordinate resolution. Default 0.5.")
+			("tether_rank", value<std::string>(&tether_rank)->default_value("clean"), "Rank tethered poses by clean affinity, penalized affinity, filtered satisfaction, or deviation. Reported affinities stay penalty-free.")
 		;
 		options_description prepare("Scaffold tether preparation (non-docking)");
 		prepare.add_options()
@@ -323,6 +328,7 @@ Thank you!\n";
 			("out_ligand", value<std::string>(&pt_out_ligand), "[--prepare_tether] output path for the aligned analog (mol2)")
 			("out_ref", value<std::string>(&pt_out_ref), "[--prepare_tether] output path for the reference-coordinate file consumed by --tether_reference")
 			("scaffold_strict", bool_switch(&pt_strict), "[--prepare_tether] also require bond order/aromatic flag to match (default: element + connectivity)")
+			("scaffold_min_frac", value<double>(&scaffold_min_frac)->default_value(0.7), "[--prepare_tether] minimum connected scaffold-atom fraction for partial-core fallback when full match fails (default 0.7 in --prepare_batch to match --sim 0.7; 1.0 = exact match only)")
 			("prepare_batch", bool_switch(&pt_batch), "[--prepare_tether] batch mode: align every molecule in --analogs onto the --ref scaffold, writing <id>.mol2 + <id>_ref.txt into --out_dir")
 			("analogs", value<std::string>(&pt_analogs), "[--prepare_tether --batch] multi-molecule mol2 of cluster members to align")
 			("out_dir", value<std::string>(&pt_out_dir), "[--prepare_tether --batch] output directory for aligned <id>.mol2 and <id>_ref.txt (created if absent)")
@@ -384,6 +390,8 @@ Thank you!\n";
 			}
 		}
 
+		const auto tether_rank_mode = Vina::parse_tether_rank(tether_rank);
+
 		if (help) {
 			std::cout << desc_simple << '\n';
 			return 0;
@@ -403,16 +411,20 @@ Thank you!\n";
 		// mol2 ligands + a scaffold and writes an aligned analog and a reference file.
 		if (prepare_tether) {
 			prepare_tether_options pt;
-			pt.ref_file        = pt_ref;
-			pt.analog_file     = pt_analog;
-			pt.scaffold_mol2   = pt_scaffold_mol2;
-			pt.scaffold_smarts = pt_scaffold_smarts;
-			pt.out_ligand      = pt_out_ligand;
-			pt.out_ref         = pt_out_ref;
-			pt.strict_bonds    = pt_strict;
-			pt.batch           = pt_batch;
-			pt.analogs_file    = pt_analogs;
-			pt.out_dir         = pt_out_dir;
+			pt.ref_file          = pt_ref;
+			pt.analog_file       = pt_analog;
+			pt.scaffold_mol2     = pt_scaffold_mol2;
+			pt.scaffold_smarts   = pt_scaffold_smarts;
+			pt.out_ligand        = pt_out_ligand;
+			pt.out_ref           = pt_out_ref;
+			pt.strict_bonds      = pt_strict;
+			pt.batch             = pt_batch;
+			pt.analogs_file      = pt_analogs;
+			pt.out_dir           = pt_out_dir;
+			pt.min_scaffold_frac = (pt_batch || !vm["scaffold_min_frac"].defaulted()) ? scaffold_min_frac : 1.0;
+			// Teshis, kullanicinin dock ederken kullanacagi esikleri kullanmali (§A4).
+			pt.resolve_tol       = tether_resolve_tol;
+			pt.ambiguity_tol     = tether_ambiguity_tol;
 			return pt_batch ? run_prepare_tether_batch(pt) : run_prepare_tether(pt);
 		}
 
@@ -521,6 +533,7 @@ Thank you!\n";
 		}
 
 		Vina v(sf_name, cpu, seed, verbosity, no_refine);
+		v.set_tether_rank(tether_rank_mode);
 
 		// rigid_name variable can be ignored for AD4
 		if (vm.count("receptor") || vm.count("flex"))
@@ -581,7 +594,7 @@ Thank you!\n";
 			// lines, and struct build all handled inside Vina).
 			if (has_tether_reference) {
 				std::vector<tether_reference_atom> refs = read_tether_reference_file(tether_reference);
-				v.add_tethers_from_reference(refs, tether_k, tether_tol, tether_resolve_tol);
+				v.add_tethers_from_reference(refs, tether_k, tether_tol, tether_resolve_tol, tether_ambiguity_tol);
 			}
 
 			// Multi-atom tether file (rDock-style scaffold tethering)
@@ -777,7 +790,7 @@ Thank you!\n";
 					if (boost::filesystem::exists(ref)) {
 						try {
 							std::vector<tether_reference_atom> refs = read_tether_reference_file(ref);
-							v.add_tethers_from_reference(refs, tether_k, tether_tol, tether_resolve_tol);
+							v.add_tethers_from_reference(refs, tether_k, tether_tol, tether_resolve_tol, tether_ambiguity_tol);
 							teth = true;
 						} catch (const std::exception& e) {
 							std::cerr << "  [skip] " << stem << " tether resolve failed: " << e.what() << "\n";
@@ -795,8 +808,16 @@ Thank you!\n";
 								read_dihedral_tether_file(dref, dihedral_tether_k, dihedral_tether_tol);
 							VINA_FOR_IN(j, dts)
 								v.add_dihedral_tether((int)dts[j].torsion_index, dts[j].ref, dts[j].k, dts[j].tol);
+							// A ligand restrained ONLY by a dihedral file is still a restrained
+							// run; without this it was written to the table as tethered=0, which
+							// silently mislabels every dihedral-only row. (codex finding.)
+							teth = teth || !dts.empty();
 						} catch (const std::exception& e) {
-							std::cerr << "  [warn] " << stem << " dihedral tether skipped: " << e.what() << "\n";
+							std::cerr << "  [skip] " << stem << " dihedral tether failed: " << e.what() << "\n";
+							v.clear_tethers();
+							v.clear_dihedral_tethers();
+							if (have_table) table << stem << ",-,-,-,dihedral_error,0\n";
+							++n_skip; continue;
 						}
 					}
 				}

@@ -6,16 +6,39 @@
 # Idempotent per (cluster, arm, seed): a cell whose core-coord files exist is skipped.
 # usage: disp.sh <cluster>
 set +u
-SP=/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad
-B=$SP/bench; W=$SP/vs13
-E=/home/melih/vs6env/bin
-V=/home/melih/AutoDock-Vina/build/linux/release/vina
-G=/home/melih/Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA
+HERE=$(cd "$(dirname "$0")" && pwd)
+SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1e9e83746/scratchpad}
+B=${B:-$SP/bench}; W=${W:-$SP/vs13}
+E=${CHEM_BIN:-$HOME/vs6env/bin}
+V=${VINA:-$HERE/../build/linux/release/vina}
+G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
+# GPU lock: a measurement that ran while the card was busy with another job reported
+# buyuk" gibi gorunen bir KAYNAK ACLIGI uretti ve atilmak zorunda kaldi. Harness
+# kosulari ve el ile yapilan testler AYNI flock'u alir.
+GL=${GPULOCK:-$HOME/Desktop/tether/forum/bin/gpulock}
+[ -x "$GL" ] || GL=""
 SEEDS="1 2 3 4 5"
 T=$1; D=$B/$T
 CORE=$D/cores/cluster_0_rigidcore.mol2
-read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$SP/vs11/tight_boxes.txt")
+BOXFILE=${BOXFILE:-$SP/vs11/tight_boxes.txt}
+[ -f "$BOXFILE" ] || BOXFILE="$HERE/definitions/tight_boxes.txt"
+read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$BOXFILE")
 M1=$(head -1 "$D/c0_members.txt"); DOCKSET=$(tail -n +2 "$D/c0_members.txt")
+
+# ---- mandatory C-4 box containment gate: abort before docking if clearance fails ----
+CHECK_LIGS=()
+for m in $DOCKSET; do CHECK_LIGS+=("$D/ligs/$m.pdbqt"); done
+# `|| exit 1` olurdu ve reddedilen (kume, seed) hucresini CIKTIDA GORUNMEZ kilardi --
+# arm D cdk8'in 28 satirini tam boyle kaybetmistik (olcut 7). Red bir KAYIT olarak
+# yazilir ve kume atlanir; analiz araclari bu kumeyi paydadan dusurur.
+mkdir -p "$W/cores/$T"
+if ! bash "$HERE/check_box.sh" "$SZ" "${CHECK_LIGS[@]}" > "$W/cores/$T/boxgate.log" 2>&1; then
+  echo "BOX_GATE_REFUSED $T size=$SZ" > "$W/cores/$T/BOX_GATE_REFUSED"
+  echo "$T BOX GATE REFUSED -- kayit dusuldu ($W/cores/$T/BOX_GATE_REFUSED), kume atlandi"
+  grep -E 'FAIL|BOX CHECK' "$W/cores/$T/boxgate.log" | tail -2
+  exit 0
+fi
+rm -f "$W/cores/$T/BOX_GATE_REFUSED"
 
 for ARM in blind C; do
   # ---- ligand dir + (for C) tether references, built once per arm ----------
@@ -47,12 +70,12 @@ for ARM in blind C; do
     fi
     O=$D/disp_out_${ARM}_$S; rm -rf "$O"; mkdir -p "$O"
     if [ "$ARM" = blind ]; then
-      $G --receptor "$D/receptor.pdbqt" --ligand_directory "$LD" --output_directory "$O" \
+      $GL $G --receptor "$D/receptor.pdbqt" --ligand_directory "$LD" --output_directory "$O" \
          --center_x "$CX" --center_y "$CY" --center_z "$CZ" \
          --size_x "$SZ" --size_y "$SZ" --size_z "$SZ" \
          --thread 8000 --rilc_bfgs 0 --seed "$S" > "$O/dock.log" 2>&1
     else
-      $G --receptor "$D/receptor.pdbqt" --ligand_directory "$LD" --output_directory "$O" \
+      $GL $G --receptor "$D/receptor.pdbqt" --ligand_directory "$LD" --output_directory "$O" \
          --ref_dir "$RD" --center_x "$CX" --center_y "$CY" --center_z "$CZ" \
          --size_x "$SZ" --size_y "$SZ" --size_z "$SZ" \
          --thread 8000 --rilc_bfgs 0 --seed "$S" > "$O/dock.log" 2>&1

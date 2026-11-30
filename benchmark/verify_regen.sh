@@ -23,16 +23,20 @@ echo "regenerating into $WORK ..."
 bash "$HERE/stage_plb.sh" "$WORK" --prep meeko $PLBARG $TARGETS > "$WORK/stage.log" 2>&1
 
 fail=0
-printf "%-8s %-8s %-10s %-10s\n" target box members clusters
+printf "%-8s %-8s %-10s %-10s %-10s %-10s\n" target box tight middle members clusters
 for T in $TARGETS; do
   D=$WORK/$T; DEF=$HERE/definitions
   bx=$(awk -v t=$T '$1==t{print $2,$3,$4,$5}' "$DEF/boxes.txt")
   [ "$bx" = "$(cat "$D/box.txt" 2>/dev/null)" ] && b=OK || { b=MISMATCH; fail=1; }
+  tbx=$(awk -v t=$T '$1==t{print $2,$3,$4,$5}' "$DEF/tight_boxes.txt")
+  [ "$tbx" = "$(cat "$D/tight_box.txt" 2>/dev/null)" ] && tb=OK || { tb=MISMATCH; fail=1; }
+  mbx=$(awk -v t=$T '$1==t{print $2,$3,$4,$5}' "$DEF/middle_boxes.txt")
+  [ "$mbx" = "$(cat "$D/middle_box.txt" 2>/dev/null)" ] && mb=OK || { mb=MISMATCH; fail=1; }
   cmp -s "$DEF/${T}_c0_members.txt" "$D/c0_members.txt" && m=OK || { m=MISMATCH; fail=1; }
   # skip line 1 (provenance path) on both sides
   if diff -q <(tail -n +2 "$DEF/${T}_clusters.txt") <(tail -n +2 "$D/clusters.txt") >/dev/null 2>&1
   then c=OK; else c=MISMATCH; fail=1; fi
-  printf "%-8s %-8s %-10s %-10s\n" "$T" "$b" "$m" "$c"
+  printf "%-8s %-8s %-10s %-10s %-10s %-10s\n" "$T" "$b" "$tb" "$mb" "$m" "$c"
 done
 
 echo
