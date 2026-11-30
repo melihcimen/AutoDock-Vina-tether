@@ -27,6 +27,14 @@ pharmacophore constraint — without otherwise changing the scoring function.
 | `--tether_tol` | `0.5` | Tolerance radius (Angstrom). No penalty is applied within this distance of the reference. Also the global default for `--tether_reference` atoms without a per-line tol. |
 | `--tether_file` | — | File specifying multiple tethers by **internal index** (see below). Uses `--tether_k` as the global force constant. Can be combined with the single-atom flags. |
 | `--tether_reference` | — | Scaffold reference by **coordinate** (no indices). Vina resolves each atom to the nearest input ligand atom itself — no external harvest script. See [below](#coordinate-reference-tethering---tether_reference). Mutually exclusive with `--tether_file`. |
+| `--tether_resolve_tol` | `0.3` | Coordinate-resolution radius (Angstrom) for `--tether_reference`: each reference coordinate must have an input-ligand movable atom within this distance. |
+| `--tether_ambiguity_tol` | `0.5` | Minimum distance gap (Angstrom) between the nearest and second-nearest movable ligand atoms when resolving `--tether_reference`. |
+| `--dihedral_tether_file` | — | File specifying torsion-angle restraints (`torsion_index ref [tol]`, angles in degrees). |
+| `--dihedral_tether_k` | `5.0` | Dihedral tether force constant (kcal/mol/rad^2). |
+| `--dihedral_tether_tol` | `10.0` | Default dihedral tether tolerance (degrees) when omitted on a file line. |
+| `--prepare_tether` | `false` | Non-docking scaffold alignment mode (`--ref`, `--analog`, `--scaffold_mol2`/`--scaffold_smarts`, `--out_ligand`, `--out_ref`; add `--prepare_batch` with `--analogs` and `--out_dir` for batch alignment, and `--scaffold_min_frac` for partial-core fallback). |
+| `--cluster_ligands` | `false` | Non-docking Bemis-Murcko scaffold clusterer (`--database`, `--out_clusters`, `--core_dir`, `--rigid_core`, `--sim`, `--min_core`, `--max_core`). |
+| `--screen` | `false` | Engine-native screening (CPU): builds grid once and docks all `*.pdbqt` in `--ligand_dir` into `--out_dir`, pairing with optional `--ref_dir` and `--dihedral_tether_dir`, writing `--out_table`. |
 
 These options appear under **Tethering (optional)** in `vina --help_advanced`.
 
@@ -87,7 +95,7 @@ vina --prepare_tether --ref reference.mol2 --analog analog.mol2 \
 | Aliphatic atoms | `C N O S P F Cl Br I` (element **and aliphatic**) |
 | Aromatic atoms | `c n o s` (element **and aromatic**) |
 | Any atom | `*` |
-| Bracket atoms | `[#6]` (by atomic number), `[n]`, `[nH]`, `[R]`/`[r]` (ring), `[N+]`, `[O-]` |
+| Bracket atoms | `[#6]` (by atomic number), `[n]`, `[nH]`, `[R]`/`[r]` (ring). Formal-charge predicates such as `[N+]` and `[O-]` are unsupported. |
 | Bonds | `-` single, `=` double, `#` triple, `:` aromatic, `~` any, default = single-or-aromatic |
 | Structure | branches `( )`, ring-closure digits including two-digit `%nn` |
 
@@ -228,9 +236,7 @@ failures — the better trade for a reliable protocol.
 
 ### Parameter guidance (from the 1iep sweeps)
 
-- **Tolerance `tol` ≈ 0.5 Angstrom is a good default for scaffold work.** The
-  global default of `2.0` is deliberately loose (it can leave the penalty inactive
-  in a flipped geometry); tighten it to ~0.5 for scaffolds.
+- **Tolerance `tol` ≈ 0.5 Angstrom is the global default (`--tether_tol 0.5`) and a good choice for scaffold work.** A looser tolerance (e.g. `2.0` Angstrom) can leave the penalty inactive in a flipped geometry; keep it around `0.5` Angstrom for scaffolds.
 - **Do not over-tune.** With the rigid triad, the result was essentially *insensitive*
   to further tightening `tol` (0.5 -> 0.2 -> 0.1 all gave ~0.7-0.8 Angstrom) and to
   raising `k` (k=10 -> 100 slightly *worsened* RMSD and degraded affinity as strain
@@ -282,9 +288,12 @@ Tether added: atom 0 at current coords (16.6, 51.81, 14.798) tethered to referen
 
 ## Notes and constraints
 
-- **Atom indices are 0-based** and count over the ligand's *movable* atoms (the
-  `ATOM` records in the ligand PDBQT, in file order). Index `0` is the first movable
-  atom. An out-of-range index is rejected with an error.
+- **Atom indices are 0-based** and count over the ligand's *movable* atoms in
+  Vina's **internal branch-tree (`ROOT`/`BRANCH`) order**, which in general
+  differs from the `ATOM`/`HETATM` line order in the input PDBQT. Because hand-picked
+  indices are brittle across re-prepared files, prefer `--tether_reference`
+  (coordinate-based resolution) over `--tether_file`. Duplicate restraints on the
+  same movable atom or negative force constants/tolerances are rejected with an error.
 - **The reference coordinate must lie inside the search box.** A reference outside
   the grid box will drag the atom against the box boundary and produce meaningless
   results.
