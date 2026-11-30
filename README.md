@@ -108,14 +108,14 @@ below.
 
 The series data is not in this repository. It comes from
 [PLBenchmark](https://github.com/openforcefield/protein-ligand-benchmark) and is staged
-by `benchmark/stage_plb.sh`, which expects the PLB tree in
+by [`benchmark/stage_plb.sh`](benchmark/stage_plb.sh), which expects the PLB tree in
 `$HOME/tether_benchmarks/plb/data` or wherever `--plb` points.
 
 ## Results
 
 Every number here carries its conditions. The full set, including numbers that were
 withdrawn, is in `benchmark/HEADLINE.md`; the per-ligand CSVs are in
-`benchmark/results/` (26 files, from 41 to 3150 rows).
+[`benchmark/results/`](benchmark/results) (26 files, from 41 to 3150 rows).
 
 Blind docking, no restraint, 72 ligands, tight boxes, Meeko ligand prep, five seeds,
 success is top pose within 2.0 A of the reference pose:
@@ -141,7 +141,7 @@ variant that excludes four `pfkfb3` analogs with no output, the molecule-level p
 
 ## Limitations and negative results
 
-These are findings, not caveats added for balance. `benchmark/AUDIT_CHECKLIST.md` lists
+These are findings, not caveats added for balance. [`benchmark/AUDIT_CHECKLIST.md`](benchmark/AUDIT_CHECKLIST.md) lists
 the five criteria every claim here was checked against, and the reason each one exists.
 
 1. **The reference poses are not crystallography.** The analog poses in the benchmark
@@ -172,7 +172,7 @@ the five criteria every claim here was checked against, and the reason each one 
 ## Reproducibility
 
 `benchmark/BENCHMARK.md` holds the frozen configuration and the regeneration procedure.
-`benchmark/verify_regen.sh` regenerates the box and cluster definitions from their rule
+[`benchmark/verify_regen.sh`](benchmark/verify_regen.sh) regenerates the box and cluster definitions from their rule
 and compares them against the committed files in `benchmark/definitions/`, which is the
 kit's own self-test:
 
@@ -187,7 +187,7 @@ clusters), in 148 seconds.
 
 The
 per-ligand CSVs in `benchmark/results/` are committed, so the statistics can be
-recomputed without re-docking: `benchmark/stats.py` regenerates the McNemar p-values and
+recomputed without re-docking: [`benchmark/stats.py`](benchmark/stats.py) regenerates the McNemar p-values and
 the confidence intervals from them.
 
 One set of results cannot be reproduced. The VS6 poses were produced before seeds were
