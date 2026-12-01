@@ -113,29 +113,38 @@ by [`benchmark/stage_plb.sh`](benchmark/stage_plb.sh), which expects the PLB tre
 
 ## A trap in `--tether_file`
 
-`--tether_file` takes `atom x y z tol`, and `atom` is an index into the engine's
-MOVABLE ATOM array. That array is not the order of ATOM records in the PDBQT file.
+`--tether_file` takes `atom x y z tol`, and `atom` indexes the engine's MOVABLE ATOM
+array. That array is not the order of ATOM records in the PDBQT file.
 `parse_pdbqt.cpp::postprocess_branch()` inserts atoms in torsion-tree traversal order
 and handles each branch's immobile atom separately, so the model's numbering is a
-permutation of the file's. On the 26-atom ligand in the worked example above, the first
-scaffold atom is index 20, not index 0.
+permutation of the file's. A tether file written from line numbers therefore restrains
+the wrong atoms, and nothing reports it: any index inside the range is accepted and the
+run completes with a wrong answer.
 
-A tether file written from PDBQT line numbers therefore restrains the wrong atoms, and
-nothing reports it: any index inside the range is accepted, the run completes, and the
-answer is silently wrong. Do not write one by hand.
+This was found during an early pilot and the evidence is in the repository.
+[`validation/1t46/`](validation/1t46) holds the ligand, the receptor, the
+index-to-coordinate map harvested from the engine (`vina_atoms.txt`), the correct triad
+(`scaffold_fixed.tether`), and the same three coordinates with line-order indices kept
+as a cautionary example (`scaffold_auto_FILEORDER_BUGGY.tether`). On that ligand 27 of
+39 atoms have a different index in the two orderings, and two of the three anchors in
+the file-order version sit 5.7 A away from the atoms they name.
 
-[`benchmark/make_tether_file.py`](benchmark/make_tether_file.py) writes a correct one.
-It does not guess the permutation. It asks the engine for its own numbering with a probe
-run that lists every index against a dummy reference, reads back the
-`Tether added: atom <i> at current coords (...)` lines, and matches each anchor to its
-atom by coordinate. It refuses and writes nothing if an anchor does not land on exactly
-one atom.
+The way to get the indices right is not to model the permutation. Ask the engine: a
+`--tether_k 0` pass with a tether file listing every index against a dummy reference
+makes it print one `Tether added: atom <i> at current coords (...)` line per atom, which
+is the map for that exact ligand file.
+[`benchmark/make_tether_file.py`](benchmark/make_tether_file.py) does that, matches each
+anchor from `prepare_tether`'s `<id>_match.txt` to its atom by coordinate, and refuses
+to write anything if an anchor does not land on exactly one atom. It does not support
+ligands whose PDBQT carries Meeko's macrocycle ring-closure pseudo-atoms, because those
+sit exactly on real atoms and the match stops being unique; it refuses in that case
+rather than guess.
 
-There is a check for this. When the input conformer is the one the anchors were derived
-from, both anchor paths have to produce the same result, and they do: on the worked
-example above, `--tether_file` and `--tether_reference` give byte-identical output
-files, same 11 anchors, same four poses, same −8.860 kcal/mol, same 0.591254 A.
-`test/engine_checks.sh` asserts that agreement.
+`test/engine_checks.sh` E4 asserts three things against the committed `validation/1t46`
+data: a live probe reproduces `vina_atoms.txt` (39 atoms, worst deviation 0.00000 A),
+the indices in `scaffold_fixed.tether` point at the coordinates it lists, and the
+indices in the file-order version do not. The third assertion is what makes the second
+one mean anything.
 
 ## Results
 

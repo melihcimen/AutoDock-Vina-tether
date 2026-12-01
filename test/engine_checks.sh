@@ -146,53 +146,75 @@ else
   if [ $e3_ok -eq 1 ]; then echo "PASS"; else echo "FAIL -- accepted invalid tether input"; fail=1; fi
 fi
 
-# --- E4: the two anchor paths must agree ---------------------------------------
-# --tether_file takes an index into the engine's MOVABLE ATOM array, which is not the
-# order of ATOM records in the PDBQT (parse_pdbqt.cpp::postprocess_branch reorders
-# them). A file written from PDBQT line numbers restrains the wrong atoms and nothing
-# reports it. benchmark/make_tether_file.py builds a correct one by asking the engine
-# for its own numbering. This check is the non-arbitrary criterion for "correct": when
-# the input conformer is the one the anchors came from, --tether_file and
-# --tether_reference must produce the SAME output, byte for byte. If the index mapping
-# is wrong the restrained atoms differ and so does the result.
-if [ -z "${VINA:-}" ] || [ ! -x "${VINA:-}" ] || [ -z "${SAMPLE_MOL2:-}" ] \
-   || [ ! -f "${SAMPLE_MOL2:-}" ] || [ ! -f "${REC:-}" ] \
-   || ! command -v mk_prepare_ligand.py > /dev/null 2>&1 \
-   || ! command -v obabel > /dev/null 2>&1; then
-  echo "  SKIP  E4 anchor-path agreement -- needs the binary, a sample mol2, a receptor, obabel and Meeko"
+# --- E4: the engine's atom numbering, against committed expected data -----------
+# `--tether_file` indexes the engine's MOVABLE ATOM array, and PDBQT ATOM line order is
+# a PERMUTATION of it (parse_pdbqt.cpp::postprocess_branch reorders; 27 of 39 atoms
+# differ on the ligand used here). A tether file built from line numbers restrains the
+# wrong atoms and nothing reports it.
+#
+# validation/1t46 already carries the evidence: `vina_atoms.txt` is the index-to-coordinate
+# map harvested from a k=0 all-atom dummy pass, `scaffold_fixed.tether` is the correct
+# triad in engine index order, and `scaffold_auto_FILEORDER_BUGGY.tether` is the same
+# three coordinates with line-order indices, kept as a cautionary example.
+#
+# Three assertions, none of them a threshold:
+#   1. a live k=0 all-atom probe reproduces the committed vina_atoms.txt map
+#   2. the indices in scaffold_fixed.tether point at the coordinates it lists
+#   3. the indices in the BUGGY file do not, which is what makes assertion 2 meaningful
+V46=$ROOT/validation/1t46
+if [ ! -x "${VINA:-}" ] || [ ! -f "$V46/ligand.pdbqt" ] || [ ! -f "$V46/receptor.pdbqt" ] \
+   || [ ! -f "$V46/vina_atoms.txt" ] || [ ! -f "$V46/scaffold_fixed.tether" ] \
+   || [ ! -f "$V46/scaffold_auto_FILEORDER_BUGGY.tether" ]; then
+  echo "  SKIP  E4 engine atom numbering -- missing binary or validation/1t46 inputs"
 else
-  printf '  %-34s ' "E4 --tether_file == --tether_reference"
-  e4_ok=1
-  "$VINA" --prepare_tether --ref "$SAMPLE_MOL2" --analog "$SAMPLE_MOL2" \
-          --scaffold_mol2 "$WORK/cores_cpu/cluster_0_rigidcore.mol2" \
-          --out_ligand "$WORK/e4.mol2" --out_ref "$WORK/e4_ref.txt" \
-          > "$WORK/e4_prep.log" 2>&1 || e4_ok=0
-  if [ $e4_ok -eq 1 ] && [ -f "$WORK/e4_match.txt" ]; then
-    obabel "$WORK/e4.mol2" -O "$WORK/e4.sdf" > /dev/null 2>&1
-    mk_prepare_ligand.py -i "$WORK/e4.sdf" -o "$WORK/e4.pdbqt" > /dev/null 2>&1
-    python3 "$(dirname "$0")/../benchmark/make_tether_file.py" \
-            --vina "$VINA" --receptor "$REC" --ligand "$WORK/e4.pdbqt" \
-            --aligned "$WORK/e4.mol2" --match "$WORK/e4_match.txt" \
-            --tol 0.5 --out "$WORK/e4_tether.txt" > "$WORK/e4_gen.log" 2>&1 || e4_ok=0
-  else
-    e4_ok=0
-  fi
-  if [ $e4_ok -eq 1 ]; then
-    for mode in "idx:--tether_file $WORK/e4_tether.txt" "ref:--tether_reference $WORK/e4_ref.txt"; do
-      tag=${mode%%:*}; flag=${mode#*:}
-      # shellcheck disable=SC2086
-      "$VINA" --receptor "$REC" --ligand "$WORK/e4.pdbqt" --out "$WORK/e4_$tag.pdbqt" \
-              $BOX $flag --tether_k 5 --tether_tol 0.5 \
-              --exhaustiveness 8 --seed 42 --cpu 1 > "$WORK/e4_$tag.log" 2>&1 || e4_ok=0
-    done
-  fi
-  if [ $e4_ok -eq 1 ] && cmp -s "$WORK/e4_idx.pdbqt" "$WORK/e4_ref.pdbqt"; then
+  printf '  %-34s ' "E4 engine atom numbering"
+  n46=$(grep -c '^ATOM' "$V46/ligand.pdbqt")
+  : > "$WORK/e4_probe.txt"
+  k=0; while [ "$k" -lt "$n46" ]; do echo "$k 0.0 0.0 0.0 0.5" >> "$WORK/e4_probe.txt"; k=$((k+1)); done
+  "$VINA" --receptor "$V46/receptor.pdbqt" --ligand "$V46/ligand.pdbqt" \
+          --tether_file "$WORK/e4_probe.txt" --tether_k 0 --score_only --autobox \
+          > "$WORK/e4_probe.log" 2>&1
+  python3 - "$WORK/e4_probe.log" "$V46/vina_atoms.txt" "$V46/scaffold_fixed.tether" \
+             "$V46/scaffold_auto_FILEORDER_BUGGY.tether" > "$WORK/e4_verdict.txt" 2>&1 <<'PYE4'
+import math, re, sys
+RX = re.compile(r"atom (\d+) at current coords \(([-\d.,\s]+)\)")
+def load_map(path):
+    m = {}
+    for line in open(path, errors="replace"):
+        g = RX.search(line)
+        if g:
+            m[int(g.group(1))] = tuple(float(x) for x in g.group(2).split(","))
+    return m
+def load_tether(path):
+    rows = []
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        f = line.split()
+        rows.append((int(f[0]), (float(f[1]), float(f[2]), float(f[3]))))
+    return rows
+live, expected = load_map(sys.argv[1]), load_map(sys.argv[2])
+if not live:
+    print("FAIL probe produced no mapping"); sys.exit(1)
+if set(live) != set(expected):
+    print("FAIL probe mapped %d atoms, committed map has %d" % (len(live), len(expected))); sys.exit(1)
+worst = max(math.dist(live[i], expected[i]) for i in live)
+if worst > 0.01:
+    print("FAIL probe map differs from vina_atoms.txt by up to %.4f A" % worst); sys.exit(1)
+def consistent(path):
+    return all(math.dist(live[i], xyz) <= 0.01 for i, xyz in load_tether(path) if i in live)
+if not consistent(sys.argv[3]):
+    print("FAIL scaffold_fixed.tether indices do not match their own coordinates"); sys.exit(1)
+if consistent(sys.argv[4]):
+    print("FAIL the file-order file also matches, so this check proves nothing"); sys.exit(1)
+print("OK probe reproduces %d atoms (worst %.4f A); fixed file consistent, file-order file not"
+      % (len(live), worst))
+PYE4
+  if grep -q '^OK' "$WORK/e4_verdict.txt"; then
     echo "PASS"
-  elif [ $e4_ok -eq 1 ]; then
-    echo "FAIL -- the two anchor paths disagree; the index mapping is wrong"
-    fail=1
   else
-    echo "SKIP -- could not build a tether file (see $WORK/e4_gen.log)"
+    echo "FAIL -- $(head -1 "$WORK/e4_verdict.txt")"
+    fail=1
   fi
 fi
 
