@@ -40,6 +40,15 @@
 #include <sstream>
 #include <boost/filesystem.hpp>
 
+// A --tether_file carries the ENGINE's movable-atom indices, which are a permutation of
+// PDBQT line order, so a file written against line numbers silently anchors the wrong
+// atoms and the run still succeeds. An anchor sitting far from the atom it names is the
+// signature of that mistake. The threshold is a heuristic, not a measured constant: the
+// largest legitimate scaffold alignment residual in this project's own prep output is
+// about 1.8 A, and the index-permutation mistake recorded in validation/1t46 showed
+// 5.7 A, so 3.0 A separates the two without flagging good input.
+static const double TETHER_ANCHOR_WARN_A = 3.0;
+
 struct usage_error : public std::runtime_error {
 	usage_error(const std::string& message) : std::runtime_error(message) {}
 };
@@ -600,10 +609,28 @@ Thank you!\n";
 			// Multi-atom tether file (rDock-style scaffold tethering)
 			if (has_tether_file) {
 				std::vector<tether_restraint> file_tethers = read_tether_file(tether_file, tether_k);
+				sz far_anchors = 0;
+				double worst_anchor = 0.0;
 				VINA_FOR_IN(i, file_tethers) {
 					const tether_restraint& t = file_tethers[i];
 					// v.add_tether does the movable-atom bounds check and prints the confirmation line per atom
-					v.add_tether((int)t.atom, t.ref[0], t.ref[1], t.ref[2], t.k, t.tol);
+					const double d = v.add_tether((int)t.atom, t.ref[0], t.ref[1], t.ref[2], t.k, t.tol);
+					if (d > TETHER_ANCHOR_WARN_A) ++far_anchors;
+					if (d > worst_anchor) worst_anchor = d;
+				}
+				// One summary line, not one per atom: a probe run that lists every index with a
+				// dummy reference would otherwise print a warning for every atom in the ligand.
+				if (far_anchors > 0) {
+					std::cerr << std::fixed << std::setprecision(1)
+					          << "WARNING: " << far_anchors << " of " << file_tethers.size()
+					          << " --tether_file anchors are more than " << TETHER_ANCHOR_WARN_A
+					          << " A from the atom they name (worst " << std::setprecision(2)
+					          << worst_anchor << " A).\n"
+					          << "         --tether_file takes the engine's movable-atom indices, which are a\n"
+					          << "         permutation of PDBQT line order, not the line numbers themselves.\n"
+					          << "         Generate the file with benchmark/make_tether_file.py, or use\n"
+					          << "         --tether_reference, which resolves anchors by proximity.\n"
+					          << std::resetiosflags(std::ios::fixed);
 				}
 			}
 

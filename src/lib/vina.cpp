@@ -23,6 +23,7 @@
 #include "vina.h"
 #include "scoring_function.h"
 #include "precalculate.h"
+#include <cmath>
 #include <limits>
 #include <locale>
 #include <tuple>
@@ -800,7 +801,7 @@ std::vector<double> Vina::score() {
 	return energies;
 }
 
-void Vina::add_tether(int atom, double x, double y, double z, double k, double tol) {
+double Vina::add_tether(int atom, double x, double y, double z, double k, double tol) {
 	// Validate: ligand must be initialized so we know how many movable atoms exist
 	if (!m_ligand_initialized) {
 		throw vina_runtime_error("Cannot add tether: ligand not initialized. Load the ligand first.");
@@ -838,6 +839,7 @@ void Vina::add_tether(int atom, double x, double y, double z, double k, double t
 		          << " tethered to reference (" << x << ", " << y << ", " << z << ")"
 		          << " with k=" << k << " tol=" << tol << "\n";
 	}
+	return std::sqrt(vec_distance_sqr(c, t.ref));
 }
 
 void Vina::add_tethers_from_reference(const std::vector<tether_reference_atom>& refs,

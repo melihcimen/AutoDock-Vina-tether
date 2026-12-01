@@ -176,7 +176,10 @@ public:
 	std::vector<double> score();
 	std::vector<double> score(double intramolecular_energy);
 	std::vector<double> optimize(const int max_steps=0);
-	void add_tether(int atom, double x, double y, double z, double k, double tol);
+	// Returns the distance from the anchor to the atom it names, so a caller adding a
+	// batch can report anchors that landed far from their atom. See the note on
+	// TETHER_ANCHOR_WARN_A in main.cpp.
+	double add_tether(int atom, double x, double y, double z, double k, double tol);
 	// Coordinate-based scaffold tethering: resolve each reference atom to the
 	// nearest movable ligand atom by INPUT coordinate, then add a position
 	// tether. Aborts (throws) on an unmatched (nearest > resolve_tol), ambiguous

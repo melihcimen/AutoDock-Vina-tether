@@ -48,7 +48,7 @@ any docking claim here is checked against (`benchmark/AUDIT_CHECKLIST.md`).
 | `src/lib/model.h`, `model.cpp` | Tether lists carried on the model |
 | `src/lib/quasi_newton.cpp` | Tether energy and gradient added to the terms BFGS already sums |
 | `src/lib/vina.cpp`, `vina.h` | API, tether file parsing, resolution of reference coordinates to movable atoms |
-| `src/main/main.cpp` | Command-line flags and defaults |
+| `src/main/main.cpp` | Command-line flags and defaults, and a warning when `--tether_file` anchors land far from the atoms they name |
 | `src/lib/mol2.cpp`, `mol2.h` | Extended for the scaffold tooling |
 | `build/makefile_common`, `build/linux/release/Makefile` | Build the added sources and the unit tests |
 
