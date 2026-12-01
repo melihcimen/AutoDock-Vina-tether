@@ -422,7 +422,7 @@ Thank you!\n";
 			pt.analogs_file      = pt_analogs;
 			pt.out_dir           = pt_out_dir;
 			pt.min_scaffold_frac = (pt_batch || !vm["scaffold_min_frac"].defaulted()) ? scaffold_min_frac : 1.0;
-			// Teshis, kullanicinin dock ederken kullanacagi esikleri kullanmali (§A4).
+			// The diagnostic must use the thresholds the user will dock with.
 			pt.resolve_tol       = tether_resolve_tol;
 			pt.ambiguity_tol     = tether_ambiguity_tol;
 			return pt_batch ? run_prepare_tether_batch(pt) : run_prepare_tether(pt);

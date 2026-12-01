@@ -243,7 +243,7 @@ def check_poses(path, poses, strict_tol=5e-4):
         if p.brackets:
             bad.append("%s: DEV fields printed with literal angle brackets "
                        "(SPEC shows `<%%.3f>` as a placeholder; the two engines must "
-                       "agree -- see RAPOR2 objection I-1)" % tag)
+                       "agree)" % tag)
         if len(p.pos) != p.npos:
             bad.append("%s: %d `pos` lines but total says npos=%d"
                        % (tag, len(p.pos), p.npos))

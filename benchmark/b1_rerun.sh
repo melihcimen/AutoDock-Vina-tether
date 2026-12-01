@@ -45,7 +45,7 @@ while read -r b; do
     for ARM in untet teth; do
       echo "$T,$b,$ARM,$BOXLBL,$SZ,NA,NA,box_gate_refused" >> "$CSV"
     done
-    echo "$T $b BOX GATE REFUSED -- kayit dusuldu, devam"
+    echo "$T $b BOX GATE REFUSED -- row recorded, continuing"
     continue
   fi
   for ARM in untet teth; do

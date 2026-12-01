@@ -71,16 +71,17 @@ for S in $SEEDS; do
     $E/obabel "$P" -O "$O/${m}_top.mol2" -f 1 -l 1 >/dev/null 2>&1
     wm=$($E/obrms -f "$D/sdf/${m}.sdf" "$O/${m}_top.mol2" 2>/dev/null | awk '{print $NF; exit}')
     [ -n "$wm" ] || wm=NA
-    # --- obrms 'inf'/'nan' BIR OLCUM DEGILDIR (W7 duzeltmesi, 27 Kasim) ----------
-    # Olculen kusur: `obrms` graf eslestiremedigi zaman CIKIS KODU 0 ile "inf" basar.
-    # ptp1b/lig_23476 bir makrosiklus; Meeko iki sanal halka-kapama atomu (G0) yaziyor,
-    # obabel turns them into Du and obrms cannot match the graph. This line used to write
-    # ve `rmsd=inf` yaziyordu; her analiz araci `inf <= 2.0 -> False` diyerek BICIM
-    # HATASINI docking basarisizligi sayiyordu (olcut C-1: ERROR != FAIL) -- dort
-    # 20 cells in published CSVs. The status no longer lies.
-    # NOT: analiz araclarinin DROP kumelerine `rmsd_error` EKLENMEDI; yani bu hucreler
-    # hala paydada ve basarisiz sayilir. Fark: artik GORUNUR. Paydadan dusurme karari
-    # must be a separate, deliberate decision (see benchmark/HEADLINE.md).
+    # --- obrms 'inf'/'nan' IS NOT A MEASUREMENT -----------------------------------
+    # The defect: when `obrms` cannot match the molecular graph it prints "inf" and
+    # still EXITS 0. ptp1b/lig_23476 is a macrocycle; Meeko writes two virtual
+    # ring-closure atoms (G0), obabel turns them into Du, and obrms cannot match the
+    # graph. This line used to write `status=ok` with `rmsd=inf`, and every analysis
+    # tool then read `inf <= 2.0 -> False` and counted a FORMAT error as a docking
+    # failure (criterion C-1: ERROR is not FAIL). That was 20 cells across four
+    # published CSVs. The status no longer lies. Note that `rmsd_error` was NOT added
+    # to the analysis tools' DROP sets, so these cells stay in the denominator and
+    # still count as failures; what changed is that they are now VISIBLE. Removing them
+    # from the denominator would be a separate, deliberate decision (benchmark/HEADLINE.md).
     ST_RMSD=ok
     case "$wm" in
       inf|-inf|nan|NaN|INF|NA) ST_RMSD=rmsd_error;;

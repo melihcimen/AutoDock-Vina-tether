@@ -40,23 +40,23 @@ cluster_ligands cluster_strict rigid_core core_dir out_dir out_ligand out_ref
 ref ref_dir analog analogs screen batch dihedral_tether_dir ligand_directory
 tether_rank database sim max_core min_core out_clusters out_table scaffold_mol2 ligand_dir"
 
-# dihedral_tether_dir dalga 3'te iki GPU motoruna da eklendi (CPU --screen paritesi),
+# dihedral_tether_dir was later added to both GPU engines for CPU --screen parity,
 # so it is no longer CPU-only: the parity test REQUIRES it in all three engines.
 EXPECTED_CPU_ONLY="tether_atom tether_x tether_y tether_z screen batch ligand_dir"
 # ligand_dir / ligand_directory: two NAMES for the same job. CPU takes --ligand_dir,
-# --ligand_directory kabul ediyor; karsi tarafa verilen ad REDDEDILIYOR (sessizce
-# yutulmuyor -- ikisi de allow_unregistered kullanmiyor, canli sinandi: "Command line
-# parse error: unrecognised option" + exit 1). Yani tehlike sinifi "sessiz yanlis
-# kosul" DEGIL, kullanilabilirlik tutarsizligi. Yine de kayda geciyor ki birleşik
+# the GPU engines take --ligand_directory, and each REJECTS the other's name rather
+# than swallowing it silently: neither uses allow_unregistered, verified live with
+# "Command line parse error: unrecognised option" and exit 1. So the hazard class is
+# not "silently wrong condition" but an inconsistency in usability. It is recorded here
 # so that whoever writes a driver script does not assume the two names are identical.
 ALIAS_NOTE="ligand_dir(CPU) == ligand_directory(GPU) -- same function, different name"
 EXPECTED_GPU_ONLY="ligand_directory"
 
-# DIKKAT: eskiden `case " $2 " in *" $1 "*)` idi. FLAGS cok satirli bir dize
+# CAREFUL: this used to be `case " $2 " in *" $1 "*)`. FLAGS is a multi-line string, so
 # a flag sitting at the end of a line (dihedral_tether_k, for example) carried a
 # NEWLINE rather than a SPACE as its separator and was not found. Harmless while the
-# kesfetme kapisi cok satirli listeye bakinca sekiz bayragi "kapsanmiyor" sandi.
-# Butun bosluk turlerini tek bosluga indir.
+# list was one line, but the discovery gate then read eight flags as "not covered".
+# Collapse every kind of whitespace to a single space.
 in_list() {
   local hay; hay=$(printf '%s' "$2" | tr -s '[:space:]' ' ')
   case " $hay " in *" $1 "*) return 0;; *) return 1;; esac
@@ -76,28 +76,32 @@ for f in $CPU_MAIN $CUDA_MAIN $OPENCL_MAIN; do
 done
 if [ ! -f "$CPU_MAIN" ]; then echo "  FAIL  CPU front-end missing, cannot compare"; exit 1; fi
 
-# --- KESFETME KAPISI -------------------------------------------------------
-# Elle tutulan FLAGS listesi 22 Kasim'da DOKUZ bayragin gerisinde kalmisti
-# (tether_rank, database, sim, max_core, min_core, out_clusters, out_table,
-# scaffold_mol2, ligand_dir). Sekizi uc motorda da vardi -- yani parite fiilen
-# duruyordu ama test onu HIC sinamiyordu; tether_rank ise 19 Kasim'da gercekten
-# kirikti (spec.cpu.S3). Bir bayragin listeye eklenmesini insan hafizasina
-# birakmak yerine, CPU on yuzunde KAYITLI olup stok Vina'da OLMAYAN her secenek
-# otomatik kesfedilir ve listede olmasi SART kosulur.
-# REFERANS IKILI. Buna "stok Vina" demek YANLISTI ve 23 Kasim'da duzeltildi:
-# $HOME/OldAuto/AutoDock-Vina surumu `93cdc3d-mod`, icinde `tether.cpp` var ve
-# --help_advanced'inde SEKIZ tether bayragi gosteriyor (enable_tether, tether_atom,
-# tether_file, tether_ref_x/y/z, tether_tolerance, tether_weight). Yani bu projenin
-# an OLDER generation of this project, not upstream. There is no pristine upstream
-# dort kopyanin dordu de `-mod` ve hepsinde tether kaynagi var.
-# Sonucu: referansin kendisi bir proje bayragi tasiyorsa, o bayrak "stok" sayilir ve
-# ESCAPES the discovery gate. AutoDock-Vina-v0 (same version, but with the tether flag
-# OFF) is the better reference and is therefore the default; see also ALWAYS_PROJECT
-# listesi kapinin referansin safligina BAGIMLI OLMAMASINI sagliyor.
-REF_V0=$HOME/OldAuto/AutoDock-Vina-v0/build/linux/release/vina
+# --- DISCOVERY GATE ---------------------------------------------------------
+# A hand-maintained FLAGS list had fallen nine flags behind (tether_rank, database,
+# sim, max_core, min_core, out_clusters, out_table, scaffold_mol2, ligand_dir). Eight
+# of them were present in all three engines, so parity in fact held, but the test was
+# not checking it at all; tether_rank meanwhile was genuinely broken on the CPU. Rather
+# than trust a human to remember to add a flag to a list, every option that the CPU
+# front end REGISTERS and stock Vina does NOT is discovered automatically and required
+# to be present.
+#
+# REFERENCE BINARY. Calling it "stock Vina" was wrong and was corrected: the binary at
+# $REF_V0 is revision `93cdc3d-mod`, it contains `tether.cpp`, and its --help_advanced
+# lists eight tether flags (enable_tether, tether_atom, tether_file, tether_ref_x/y/z,
+# tether_tolerance, tether_weight). It is an OLDER generation of this project, not
+# upstream, and there is no pristine upstream copy on the machine this was developed on:
+# all four copies are `-mod` and all four carry the tether source. The consequence is
+# that if the reference itself carries a project flag, that flag counts as "stock" and
+# escapes the discovery gate. AutoDock-Vina-v0, the same revision with the tether flags
+# switched off, is the better reference and is therefore the default. The ALWAYS_PROJECT
+# list below keeps the gate from depending on the reference being pristine.
+#
+# Both paths are machine-specific and have no default that works elsewhere. Set
+# STOCK_VINA to a reference binary, or leave it unset: the layer then reports why it
+# cannot compare instead of silently passing.
+REF_V0=${REF_V0:-}
 STOCK_BIN=${STOCK_VINA:-$REF_V0}
-[ -x "$STOCK_BIN" ] || STOCK_BIN=$HOME/OldAuto/AutoDock-Vina/build/linux/release/vina
-# Referans ne olursa olsun PROJE BAYRAGI sayilacaklar:
+# Flags that count as PROJECT flags whatever the reference turns out to be:
 ALWAYS_PROJECT="enable_tether tether_atom tether_file tether_ref_x tether_ref_y tether_ref_z
 tether_tolerance tether_weight tether_k tether_tol tether_rank tether_reference"
 if [ -x "$STOCK_BIN" ]; then
@@ -117,15 +121,15 @@ if [ -x "$STOCK_BIN" ]; then
     _uncovered="$_uncovered $fl"
   done <<< "$(_reg "$CPU_MAIN")"
   if [ -n "$_uncovered" ]; then
-    echo "  FAIL  bu testin kapsamadigi proje bayragi(lari):$_uncovered"
-    echo "        FLAGS listesine ekle (ya da gerekceli olarak EXPECTED_*'a)."
+    echo "  FAIL  project flag(s) this test does not cover:$_uncovered"
+    echo "        add them to FLAGS (or, with a reason, to one of the EXPECTED_* lists)."
     fail=1
   else
-    echo "  kesfetme: CPU on yuzundeki her proje bayragi bu testte kapsanmis (referans: $STOCK_BIN)"
+    echo "  discovery: every project flag in the CPU front end is covered by this test (reference: $STOCK_BIN)"
   fi
 else
-  echo "  SKIP  kesfetme kapisi: referans ikili yok ($STOCK_BIN) -- STOCK_VINA ile gosterin."
-  missing=1
+  echo "  SKIP  discovery gate: no reference binary -- point STOCK_VINA at one."
+  gate_skipped=1
 fi
 echo ""
 
@@ -167,13 +171,16 @@ for fl in tether_k tether_tol tether_resolve_tol tether_ambiguity_tol dihedral_t
 done
 
 echo ""
-echo "  not: $ALIAS_NOTE"
+echo "  note: $ALIAS_NOTE"
 echo ""
 if [ $fail -eq 0 ]; then
   if [ $missing -eq 1 ]; then
-    echo "  PARITY: PASS (for the engines present; one or more repos absent)"
-  else
+    echo "  PARITY: PASS for the engines present -- one or more engine front ends absent"
+  elif [ $gate_skipped -eq 1 ]; then
     echo "  PARITY: PASS -- all three engines agree on flags and defaults"
+    echo "          (the discovery gate did not run; set STOCK_VINA to assert coverage too)"
+  else
+    echo "  PARITY: PASS -- all three engines agree on flags and defaults, coverage asserted"
   fi
 else
   echo "  PARITY: FAIL -- see UNEXPECTED / MISMATCH rows"

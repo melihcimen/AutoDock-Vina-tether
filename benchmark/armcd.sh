@@ -76,14 +76,14 @@ for S in $SEEDS; do
     rm -f "$LD/$m.sdf"
     [ -s "$LD/$m.pdbqt" ] || rm -f "$LD/$m.pdbqt"
   done
-  # C-4 kapisi, hizalanmis analoglar uzerinde. `exit 1` yapmak bu (kume,seed)
-  # hucresini CSV'de GORUNMEZ birakiyordu: arm D cdk8'de seed 7/1234/99/2718
+  # C-4 gate, on the aligned analogs. Calling `exit 1` here used to leave this
+  # cell INVISIBLE in the CSV: for arm D cdk8 seeds 7/1234/99/2718 vanished and a
   # required 17.144 A for the aligned lig_20 while the canonical box was 17.143 A, so
   # the gate refused and 28 rows vanished silently; a majority vote then decided 7
   # ligands from a single seed. A refusal is now written as a row (criterion 7).
   if ! bash "$HERE/check_box.sh" "$SZ" "$LD"/*.pdbqt > "$LD/boxgate.log" 2>&1; then
     for m in $DOCKSET; do echo "$T,$m,$ARM,$S,NA,NA,NA,NA,box_gate_refused,$TM" >> "$CSV"; done
-    echo "$T arm=$ARM seed=$S BOX GATE REFUSED -- kayit dusuldu, sonraki seed"
+    echo "$T arm=$ARM seed=$S BOX GATE REFUSED -- row recorded, next seed"
     grep -E 'FAIL|BOX CHECK' "$LD/boxgate.log" | tail -2
     continue
   fi
@@ -124,7 +124,7 @@ for S in $SEEDS; do
     fi
     # obrms 'inf'/'nan'/empty IS NOT A MEASUREMENT; see the same block in armC_knobs.sh
     # and benchmark/HEADLINE.md. Every script carries the SAME classification for it;
-    # farkli betiklerin farkli siniflamasi bu deponun 5. hata sinifidir.
+    # the same condition classified differently by different scripts is this
     ST_RMSD=ok
     case "$wm" in
       inf|-inf|nan|NaN|INF|NA) ST_RMSD=rmsd_error;;

@@ -1,26 +1,30 @@
 #!/bin/bash
-# Arm C, iki AYAR DUGMESIYLE: `--tether_resolve_tol` ve `--scaffold_strict`.
-# CPU motoru, `armC_engine.sh cpu` ile BIREBIR AYNI tarif (exhaustiveness 16,
+# Arm C with its two KNOBS: `--tether_resolve_tol` and `--scaffold_strict`.
+# CPU engine, the SAME recipe as `armC_engine.sh cpu` (exhaustiveness 16,
 # --cpu 6, tether_k 5, tether_tol 0.5), because the control measurement is already
 # present in the published arm C CSV (315 cells, 300 ok + 15 refused).
-# Ayni tarifi kullanmak karsilastirmayi birebir kilar.
+# Using the same recipe makes the comparison exact.
 #
-# Niye CPU: 23 Kasim'da makine yeni cekirdege (7.0.0-44) yeniden baslatildi ve
+# Why CPU: the machine was rebooted onto a new kernel (7.0.0-44) and the NVIDIA
 # the NVIDIA driver is not installed for that kernel, so `nvidia-smi` cannot reach it,
-# /dev/dxg ve libcuda.so yok, motor `cudaErrorNoDevice` ile cikiyor. Arm C'nin
-# karari zaten uc motorda AYNI (HEADLINE §9.3.1: 63 ligandda 0 ayrisma) ve
+# /dev/dxg and libcuda.so are absent, so the engine exits with `cudaErrorNoDevice`.
+# driver was absent. Arm C's decision is IDENTICAL on all three engines anyway
 # the resolution decision is deterministic and taken BEFORE the search, so the CPU
 # is a valid environment for this measurement.
 #
-# Niye ayri bir betik: `armC_engine.sh` iki dugmeyi de gecirmiyor ve onu
-# degistirmek 40'tan fazla kayitli iddiayi askiya dusururdu. Bu betik KENDI
-# CSV'sine yazar ve CSV'de dugme degerlerini KOLON olarak tasir, yani sonuclar
+# Why a separate script: `armC_engine.sh` does not pass either knob, and changing
+# it would suspend more than 40 recorded claims. This script writes to its OWN
+# CSV and carries the knob values as COLUMNS, so the results stay separable from
 # varsayilan kosuyla karisamaz.
 #
 # usage: RESOLVE_TOL=0.5 SCAFFOLD_STRICT=1 armC_knobs.sh <cluster>
 set +u
 HERE=$(cd "$(dirname "$0")" && pwd)
-F=$HOME/Desktop/tether/forum
+# Staged benchmark inputs and the result CSVs live outside this repository, in the
+# author's working tree. Point TETHER_FORUM at a directory with the same layout, or
+# set STAGE and CSV individually.
+F=${TETHER_FORUM:-}
+[ -n "$F" ] || { echo "set TETHER_FORUM (staged inputs are not part of this repo), or set STAGE and CSV" >&2; exit 2; }
 SP=${SP:-$F/data/wave4}
 B=${B:-$SP/stage}; W=${W:-$SP/vs14}
 E=${CHEM_BIN:-$HOME/vs6env/bin}
@@ -39,24 +43,24 @@ D=$B/$T
 CORE=$D/cores/cluster_0_rigidcore.mol2
 BOXFILE=${BOXFILE:-$HERE/definitions/tight_boxes.txt}
 read -r _ CX CY CZ SZ < <(awk -v t="$T" '$1==t{print}' "$BOXFILE")
-[ -n "$SZ" ] || { echo "$T: kutu yok"; exit 1; }
+[ -n "$SZ" ] || { echo "$T: no box for this target"; exit 1; }
 
 M1=$(head -1 "$D/c0_members.txt")
 DOCKSET=$(tail -n +2 "$D/c0_members.txt")
 STRICT_FLAG=""
 [ "$SCAFFOLD_STRICT" = "1" ] && STRICT_FLAG="--scaffold_strict"
 
-# SEMA KORUMASI: `tether_k` kolonu 25 Kasim'da eklendi. Bu kolonu tasimayan ESKI
-# bir CSV'ye yazmak satirlari 11 kolonlu basliga 12 kolonla eklerdi -- dosyayi sessizce
+# SCHEMA GUARD: the `tether_k` column was added later. Appending to an OLDER CSV
+# writing to one CSV would append 12-column rows under an 11-column header, corrupting
 # would corrupt it. The header is checked and a mismatch is refused.
 HDR="cluster,member_stem,seed,whole_molecule_rmsd,affinity,resolved,status,resolve_tol,scaffold_strict,scaffold_rmsd,matched_atoms,tether_k"
 
-# --- CSV YAZIMLARI ARTIK KILITLI (25 Kasim, codex/BULGULAR.md §F3) --------------
-# Olculen kusur: asagidaki `flock` YALNIZCA prep adimini ($RD/.done) koruyordu.
-# Basligin yazimi, `>> "$CSV"` eklemeleri ve en tehlikelisi
-# `awk ... > "$CSV.tmp" && mv "$CSV.tmp" "$CSV"` yeniden-yazimi KILITSIZDI. Iki
+# --- CSV WRITES ARE NOW LOCKED --------------------------------------------------
+# The defect: the `flock` below guarded ONLY the prep step ($RD/.done).
+# The header write, the `>> "$CSV"` appends and, most dangerous of all,
+# The `awk ... > "$CSV.tmp" && mv "$CSV.tmp" "$CSV"` rewrite was UNLOCKED. Two
 # instance runs against the same CSV in parallel, that `mv` discards the rows the
-# SESSIZCE siler -- "dogru komut, sessiz yanlis cevap" sinifinin ta kendisi.
+# instances racing on it delete each other's rows SILENTLY, which is exactly the
 # Also `$CSV.tmp` was a FIXED path, so two instances shared one temporary file.
 CSVLOCK="$CSV.lock"
 : > "$CSVLOCK" 2>/dev/null || true
@@ -65,7 +69,7 @@ csv_append() {  # csv_append <row>
   ( flock 8; printf '%s\n' "$1" >> "$CSV" ) 8>"$CSVLOCK"
 }
 
-csv_hucre_sil() {  # csv_hucre_sil <cluster> <seed> <tol> <strict> <tk>
+csv_drop_cell() {  # csv_drop_cell <cluster> <seed> <tol> <strict> <tk>
   # Used to drop a partial cell and measure it again. The temp file is PROCESS-SPECIFIC.
   local tmp="$CSV.tmp.$$"
   ( flock 8
@@ -75,13 +79,13 @@ csv_hucre_sil() {  # csv_hucre_sil <cluster> <seed> <tol> <strict> <tk>
   ) 8>"$CSVLOCK"
 }
 
-# Baslik kontrolu + yazimi da kilitli ve kilit ICINDE yeniden kontrol ediliyor:
+# The header check and write are locked too, and re-checked INSIDE the lock:
 # so two instances cannot both see "no file" and write two headers.
 ( flock 8
   if [ -s "$CSV" ]; then
     if [ "$(head -1 "$CSV")" != "$HDR" ]; then
-      echo "RED: $CSV eski semayi tasiyor (tether_k kolonu yok)." >&2
-      echo "     Farkli bir CSV verin: CSV=<yol> ... armC_knobs.sh" >&2
+      echo "REFUSED: $CSV carries the old schema (no tether_k column)." >&2
+      echo "     Point CSV at a different file: CSV=<path> ... armC_knobs.sh" >&2
       exit 2
     fi
   else
@@ -89,10 +93,10 @@ csv_hucre_sil() {  # csv_hucre_sil <cluster> <seed> <tol> <strict> <tk>
   fi
 ) 8>"$CSVLOCK" || exit 2
 
-# --- referanslar: dugmeye gore BIR KEZ kurulur (seedden bagimsiz) -------------
+# --- references: built ONCE per knob setting, independent of the seed -----------
 # SCAFFOLD_STRICT changes the alignment match, so it can affect EVERY ligand and not
 # only lig_21. The alignment RMSD and the matched atom count are written to the CSV so
-# "bedel" olculebilsin (tahmin T5 tam bunu sinar).
+# so the cost can be measured; prediction T5 tests exactly this.
 RD=$D/knob_ref_$TAG; LD=$D/knob_lig_$TAG
 if [ ! -s "$RD/.done" ]; then
   mkdir -p "$D/.locks"
@@ -115,7 +119,7 @@ if [ ! -s "$RD/.done" ]; then
   ) 9>"$D/.locks/knob_$TAG.lock"
 fi
 
-# C-4 kapisi: red TUM hucreyi gorunmez kilmasin (olcut 7).
+# C-4 gate: a refusal must not make the WHOLE cell invisible (criterion 7).
 if ! bash "$HERE/check_box.sh" "$SZ" "$LD"/*.pdbqt > "$D/boxgate_$TAG.log" 2>&1; then
   for S in $SEEDS; do
     have=$(awk -F, -v c="$T" -v s="$S" -v tl="$RESOLVE_TOL" -v st="$SCAFFOLD_STRICT" -v tk="$TK" \
@@ -125,7 +129,7 @@ if ! bash "$HERE/check_box.sh" "$SZ" "$LD"/*.pdbqt > "$D/boxgate_$TAG.log" 2>&1;
       csv_append "$T,$m,$S,NA,NA,NA,box_gate_refused,$RESOLVE_TOL,$SCAFFOLD_STRICT,NA,NA,$TK"
     done
   done
-  echo "$T $TAG BOX GATE REFUSED -- kayit dusuldu"
+  echo "$T $TAG BOX GATE REFUSED -- row recorded"
   exit 0
 fi
 
@@ -136,7 +140,7 @@ for S in $SEEDS; do
          'NR>1 && $1==c && $3==s && $8==tl && $9==st && $12==tk' "$CSV" | wc -l)
   if [ "$have" -ge 7 ]; then echo "$T $TAG seed=$S complete -- skip"; continue; fi
   if [ "$have" -gt 0 ]; then
-    csv_hucre_sil "$T" "$S" "$RESOLVE_TOL" "$SCAFFOLD_STRICT" "$TK"
+    csv_drop_cell "$T" "$S" "$RESOLVE_TOL" "$SCAFFOLD_STRICT" "$TK"
     echo "$T $TAG seed=$S PARTIAL ($have) -- dropped, redoing"
   fi
   O=$D/knob_out_${TAG}_$S; rm -rf "$O"; mkdir -p "$O"
@@ -159,10 +163,10 @@ for S in $SEEDS; do
          --exhaustiveness "$EXH" --seed "$S" --cpu "$NCPU" > "$LOG" 2>&1
     P=$O/${m}_out.pdbqt
     if [ ! -s "$P" ]; then
-      # ERROR ile FAIL'i AYIRMAK zorunlu (olcut C-1). Ilk surumum CUDA surucu
-      # hatasini `skipped_unresolved` diye yaziyordu -- yani altyapi hatasini
+      # ERROR and FAIL must be SEPARATED (criterion C-1). An earlier version wrote a
+      # CUDA driver error as `skipped_unresolved`, that is, it recorded an infrastructure
       # as if it were a measurement. An anchor refusal is recognised ONLY by its own
-      # her baska hata `engine_error`dir ve analiz araclari paydadan duser.
+      # every other error is an `engine_error`, which the analysis tools drop.
       st=engine_error
       if grep -qE 'has no movable ligand atom within' "$LOG"; then st=skipped_unresolved
       elif grep -qiE 'is ambiguous' "$LOG"; then st=skipped_ambiguous
@@ -176,16 +180,17 @@ for S in $SEEDS; do
     $E/obabel "$P" -O "$O/${m}_top.mol2" -f 1 -l 1 >/dev/null 2>&1
     wm=$($E/obrms -f "$D/sdf/${m}.sdf" "$O/${m}_top.mol2" 2>/dev/null | awk '{print $NF; exit}')
     [ -n "$wm" ] || wm=NA
-    # --- obrms 'inf'/'nan' BIR OLCUM DEGILDIR (W7 duzeltmesi, 27 Kasim) ----------
-    # Olculen kusur: `obrms` graf eslestiremedigi zaman CIKIS KODU 0 ile "inf" basar.
-    # ptp1b/lig_23476 bir makrosiklus; Meeko iki sanal halka-kapama atomu (G0) yaziyor,
-    # obabel turns them into Du and obrms cannot match the graph. This line used to write
-    # ve `rmsd=inf` yaziyordu; her analiz araci `inf <= 2.0 -> False` diyerek BICIM
-    # HATASINI docking basarisizligi sayiyordu (olcut C-1: ERROR != FAIL) -- dort
-    # 20 cells in published CSVs. The status no longer lies.
-    # NOT: analiz araclarinin DROP kumelerine `rmsd_error` EKLENMEDI; yani bu hucreler
-    # hala paydada ve basarisiz sayilir. Fark: artik GORUNUR. Paydadan dusurme karari
-    # must be a separate, deliberate decision (see benchmark/HEADLINE.md).
+    # --- obrms 'inf'/'nan' IS NOT A MEASUREMENT -----------------------------------
+    # The defect: when `obrms` cannot match the molecular graph it prints "inf" and
+    # still EXITS 0. ptp1b/lig_23476 is a macrocycle; Meeko writes two virtual
+    # ring-closure atoms (G0), obabel turns them into Du, and obrms cannot match the
+    # graph. This line used to write `status=ok` with `rmsd=inf`, and every analysis
+    # tool then read `inf <= 2.0 -> False` and counted a FORMAT error as a docking
+    # failure (criterion C-1: ERROR is not FAIL). That was 20 cells across four
+    # published CSVs. The status no longer lies. Note that `rmsd_error` was NOT added
+    # to the analysis tools' DROP sets, so these cells stay in the denominator and
+    # still count as failures; what changed is that they are now VISIBLE. Removing them
+    # from the denominator would be a separate, deliberate decision (benchmark/HEADLINE.md).
     ST_RMSD=ok
     case "$wm" in
       inf|-inf|nan|NaN|INF|NA) ST_RMSD=rmsd_error;;

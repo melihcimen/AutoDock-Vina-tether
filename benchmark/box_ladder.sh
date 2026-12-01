@@ -17,7 +17,11 @@ SP=${SP:-/tmp/claude-1000/-home-melih-AutoDock-Vina/dda0c0cf-efed-4622-9adb-8fa1
 R=${R:-$SP/b3/tierB}; W=${W:-$SP/b3}
 E=${CHEM_BIN:-$HOME/vs6env/bin}
 V=${VINA:-$HERE/../build/linux/release/vina}
-GL=${GPULOCK:-$HOME/Desktop/tether/forum/bin/gpulock}
+# Optional GPU serialisation lock. It is not part of this repository: set GPULOCK to a
+# wrapper of your own if you need to serialise concurrent GPU runs, or leave it unset
+# and the engine is called directly.
+GL=${GPULOCK:-}
+[ -n "$GL" ] && [ -x "$GL" ] || GL=""
 G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
 O_CL=${OPENCL_VINA:-$HERE/../../Vina-GPU-2.1/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1}
 K=${K:-10}; TOL=${TOL:-0.5}
@@ -29,7 +33,7 @@ T=$1; TMPL=$2; B=$3; shift 3
 ENGINES=${*:-"cpu cuda opencl"}
 D=$R/$T; TMP=$D/_ladder; mkdir -p "$TMP"
 read -r _ CX CY CZ _ < <(awk -v t="$T" '$1==t{print}' "$W/union_boxes.txt")
-[ -n "${CZ:-}" ] || { echo "$T: union_boxes.txt icinde yok"; exit 1; }
+[ -n "${CZ:-}" ] || { echo "$T: not present in union_boxes.txt"; exit 1; }
 REF=$D/${TMPL}_ref.txt; LIG=$D/${B}_dock.pdbqt
 [ -s "$REF" ] || { echo "$T: $REF yok"; exit 1; }
 [ -s "$LIG" ] || { echo "$T: $LIG yok"; exit 1; }
@@ -47,13 +51,13 @@ for ENG in $ENGINES; do
     TE=(); [ "$ARM" = teth ] && TE=(--tether_reference "$REF" --tether_k "$K" --tether_tol "$TOL")
     BOXA=(--center_x "$CX" --center_y "$CY" --center_z "$CZ" --size_x "$SZ" --size_y "$SZ" --size_z "$SZ")
     case "$ENG" in
-      cuda)   "$GL" "$G" --receptor "$D/receptor.pdbqt" --ligand "$LIG" --out "$OUT" "${BOXA[@]}" \
+      cuda)   $GL "$G" --receptor "$D/receptor.pdbqt" --ligand "$LIG" --out "$OUT" "${BOXA[@]}" \
                    "${TE[@]}" --seed "$S" --thread 8000 --rilc_bfgs 0 > "$LOG" 2>&1 ;;
       cpu)    "$V" --receptor "$D/receptor.pdbqt" --ligand "$LIG" --out "$OUT" "${BOXA[@]}" \
                    "${TE[@]}" --seed "$S" --cpu "${NCPU:-6}" --exhaustiveness "${EXH:-16}" > "$LOG" 2>&1 ;;
-      opencl) ( cd "$(dirname "$O_CL")" && "$GL" "$O_CL" --receptor "$D/receptor.pdbqt" --ligand "$LIG" \
+      opencl) ( cd "$(dirname "$O_CL")" && $GL "$O_CL" --receptor "$D/receptor.pdbqt" --ligand "$LIG" \
                    --out "$OUT" "${BOXA[@]}" "${TE[@]}" --seed "$S" --thread 8000 ) > "$LOG" 2>&1 ;;
-      *) echo "bilinmeyen motor: $ENG"; exit 2 ;;
+      *) echo "unknown engine: $ENG"; exit 2 ;;
     esac
     if [ ! -s "$OUT" ]; then
       st=failed; grep -qi "within .* A (nearest\|ambiguous" "$LOG" && st=unresolved

@@ -56,17 +56,17 @@ for S in $SEEDS; do
   fi
 
   # ---- build the tether references for the 7 analogs ----------------------
-  # TOL-BAGIMSIZ HAZIRLIK. `--tether_resolve_tol` yalnizca DOCKING cagrisina
-  # gecilir (asagida); `--prepare_tether --prepare_batch` onu hic gormez, yani
+  # TOLERANCE-INDEPENDENT PREP. `--tether_resolve_tol` is passed only to the DOCKING
+  # call below, and `--prepare_tether --prepare_batch` never sees it, so the
   # the aligned analogs and references are IDENTICAL across the five tol values.
   # (prep now ACCEPTS the tolerance, but only for its DIAGNOSTIC text;
-  #  yazilan .mol2 ve _ref.txt hala tolerans-bagimsiz, yani bu paylasim gecerli.
-  #  Bkz. prepare_tether.h'deki `resolve_tol` yorumu.) Eskiden
+  #  .mol2 and _ref.txt that get written stay tolerance-independent, so sharing is valid.
+  #  See the `resolve_tol` comment in prepare_tether.h.) It used to be
   # because the directory names carried TOL, the same preparation ran five times
   # (obabel + Meeko, about 60 s per cell): a fivefold waste that changed no measurement.
-  # (kol, seed) basina bir kez kurulup paylasiliyor; kurulum flock altinda,
+  # built once per (arm, seed) and shared; the build runs under a flock,
   # because two processes racing on a shared scratch directory corrupted a CUDA run.
-  # yuzune 7 ligandin 2'sini sessizce docklettirmisti.
+  # silently docked 2 of 7 ligands against a half-written prep directory.
   RD=$D/sweep_ref_${ARM}_$S; LD=$D/sweep_lig_${ARM}_$S
   if [ ! -s "$RD/.done" ]; then
     mkdir -p "$D/.locks"
@@ -95,11 +95,11 @@ for S in $SEEDS; do
       fi
     ) 9>"$D/.locks/sweep_${ARM}_$S.lock"
   fi
-  # C-4 kapisi, hizalanmis analoglar uzerinde: red TUM hucreyi gorunmez kilmasin
+  # C-4 gate, on the aligned analogs: a refusal must not make the WHOLE cell invisible
   # (criterion 7; the same gate in armcd.sh silently destroyed 28 rows of arm D cdk8).
   if ! bash "$HERE/check_box.sh" "$SZ" "$LD"/*.pdbqt > "$LD/boxgate.log" 2>&1; then
     for m in $DOCKSET; do echo "$T,$m,$ARM,$S,NA,NA,NA,NA,box_gate_refused,$TM,$TOL" >> "$CSV"; done
-    echo "$T arm=$ARM seed=$S tol=$TOL BOX GATE REFUSED -- kayit dusuldu, devam"
+    echo "$T arm=$ARM seed=$S tol=$TOL BOX GATE REFUSED -- row recorded, continuing"
     continue
   fi
   O=$D/out_${ARM}_${S}_${TOL}; rm -rf "$O"; mkdir -p "$O"
@@ -139,7 +139,7 @@ for S in $SEEDS; do
     fi
     # obrms 'inf'/'nan'/empty IS NOT A MEASUREMENT; see the same block in armC_knobs.sh
     # and benchmark/HEADLINE.md. Every script carries the SAME classification for it;
-    # farkli betiklerin farkli siniflamasi bu deponun 5. hata sinifidir.
+    # the same condition classified differently by different scripts is this
     ST_RMSD=ok
     case "$wm" in
       inf|-inf|nan|NaN|INF|NA) ST_RMSD=rmsd_error;;

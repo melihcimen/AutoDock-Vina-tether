@@ -8,8 +8,12 @@ This file exists to satisfy Apache License 2.0 section 4(a) and to make it obvio
 sight which work is upstream and which was added here. Anything not listed below is
 upstream.
 
-Upstream base: AutoDock Vina 1.2.5. The fork point is recorded in the git history
-(`git merge-base master vs-screen`).
+Upstream base: AutoDock Vina 1.2.7, which is the version the Python bindings in this
+tree declare (`build/python/vina/__init__.py`). Note that this history does not contain
+a pristine upstream commit: `master`'s first commit already adds the tether, so
+`git merge-base master vs-screen` marks where this project's branches diverged from each
+other and not where it diverged from upstream. Comparing against upstream means fetching
+upstream separately.
 
 ## Added: restrained docking
 

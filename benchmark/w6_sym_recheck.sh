@@ -1,17 +1,19 @@
 #!/bin/bash
-# W6/Neon B1 duzeltmesinin AMPIRIK nokta kontrolu: hif2a/lig_156 + lig_167.
+# EMPIRICAL spot check of the symmetry-gate fix: hif2a/lig_156 and lig_167.
 #
-# Niye: duzeltme hizalamayi kristale 0.22 / 0.11 A'ya getiriyor (eskiden 9.84 /
+# Why: the fix brings the alignment to 0.22 and 0.11 A from the reference pose (it was
 # 10.05 A). But the published number is a dock RESULT. This script re-runs the same
 # recipe (armC_engine / armC_knobs) for those two ligands.
 #
 # A CONTROL ARM IS MANDATORY: the same pipeline also runs with the PUBLISHED
-# yeni sayinin duzeltmeden mi benim hattimdan mi geldigi bilinemez -- yayimlanan
-# sayiyi yeniden uretemeyen bir hat, duzeltme hakkinda hicbir sey soylemez.
+# it is impossible to tell whether a new number comes from the fix or from this
+# pipeline. A pipeline that cannot reproduce the published number says nothing.
 #
-# usage: w6_sym_recheck.sh [config]     config: def | knob | both (varsayilan both)
+# usage: w6_sym_recheck.sh [config]     config: def | knob | both (default both)
 set -u
-R=$HOME/Desktop/tether
+# The staged hif2a inputs and the output directory live outside this repository.
+R=${TETHER_ROOT:-}
+[ -n "$R" ] || { echo "set TETHER_ROOT (the staged hif2a inputs are not part of this repo)" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$R/forum/data/wave4
 D=$W/stage15/hif2a
@@ -24,7 +26,7 @@ SEEDS=${SEEDS:-"42 7 1234 99 2718"}
 EXH=16; TK=5; TTOL=0.5; NCPU=4
 CFG=${1:-both}
 read -r _ CX CY CZ SZ < <(awk '$1=="hif2a"{print}' "$W/vs15/tight_boxes15.txt")
-[ -n "${SZ:-}" ] || { echo "kutu yok"; exit 1; }
+[ -n "${SZ:-}" ] || { echo "no box for this target"; exit 1; }
 BOXA=(--center_x "$CX" --center_y "$CY" --center_z "$CZ" --size_x "$SZ" --size_y "$SZ" --size_z "$SZ")
 M1=$(head -1 "$D/c0_members.txt")
 DOCK=$(tail -n +2 "$D/c0_members.txt")
@@ -32,9 +34,9 @@ DOCK=$(tail -n +2 "$D/c0_members.txt")
 
 WORK=$OUTD/w6_sym_work; mkdir -p "$WORK"
 
-# prep: YENI ikili (simetri kapisi acik). strict bayragi config'e gore.
-prep_yeni() {           # $1=config
-  local cfg=$1 sf="" rd="$WORK/ref_yeni_$1"
+# prep: the NEW binary, with the symmetry gate on. The strict flag follows the config.
+prep_new() {           # $1=config
+  local cfg=$1 sf="" rd="$WORK/ref_new_$1"
   [ "$cfg" = knob ] && sf=--scaffold_strict
   [ -s "$rd/.done" ] && return 0
   rm -rf "$rd"; mkdir -p "$rd"
@@ -57,7 +59,7 @@ mk_pdbqt() {            # $1=ref_dir  $2=lig_dir
   done
 }
 
-kos() {                 # $1=config $2=alignment-etiketi $3=ref_dir $4=lig_dir
+run_case() {            # $1=config $2=alignment-label $3=ref_dir $4=lig_dir
   local cfg=$1 al=$2 rd=$3 ld=$4 rt=""
   [ "$cfg" = knob ] && rt="--tether_resolve_tol 0.5"
   for S in $SEEDS; do
@@ -66,7 +68,7 @@ kos() {                 # $1=config $2=alignment-etiketi $3=ref_dir $4=lig_dir
           'NR>1 && $1==c && $2==a && $3==m && $4==s{f=1} END{exit !f}' "$CSV" && continue
       local o="$WORK/out_${cfg}_${al}_$S"; mkdir -p "$o"
       [ -s "$ld/$m.pdbqt" ] && [ -s "$rd/${m}_ref.txt" ] || {
-        echo "$cfg,$al,$m,$S,NA,NA,NA,NA,NA,girdi_yok" >> "$CSV"; continue; }
+        echo "$cfg,$al,$m,$S,NA,NA,NA,NA,NA,no_input" >> "$CSV"; continue; }
       "$V" --receptor "$D/receptor.pdbqt" --ligand "$ld/$m.pdbqt" --out "$o/${m}_out.pdbqt" \
            "${BOXA[@]}" --tether_reference "$rd/${m}_ref.txt" \
            --tether_k "$TK" --tether_tol "$TTOL" $rt \
@@ -88,18 +90,18 @@ kos() {                 # $1=config $2=alignment-etiketi $3=ref_dir $4=lig_dir
       wm=$($E/obrms -f "$D/sdf/${m}.sdf" "$o/${m}_top.mol2" 2>/dev/null | awk '{print $NF; exit}')
       echo "$cfg,$al,$m,$S,${wm:-NA},${aff:-NA},${npos:-NA},${nviol:-NA},${pen:-NA},ok" >> "$CSV"
     done
-    echo "$cfg/$al seed=$S bitti"
+    echo "$cfg/$al seed=$S done"
   done
 }
 
 for cfg in def knob; do
   [ "$CFG" = both ] || [ "$CFG" = "$cfg" ] || continue
-  prep_yeni "$cfg"
-  mk_pdbqt "$WORK/ref_yeni_$cfg" "$WORK/lig_yeni_$cfg"
-  kos "$cfg" yeni "$WORK/ref_yeni_$cfg" "$WORK/lig_yeni_$cfg"
+  prep_new "$cfg"
+  mk_pdbqt "$WORK/ref_new_$cfg" "$WORK/lig_new_$cfg"
+  run_case "$cfg" new "$WORK/ref_new_$cfg" "$WORK/lig_new_$cfg"
   # CONTROL: the published (wrong) alignment, same pipeline
   if [ "$cfg" = def ]; then PUB=$D/engC_ref_cpu; PLIG=$D/engC_lig_cpu
   else PUB=$D/knob_ref_t0.5_s1_k5; PLIG=$D/knob_lig_t0.5_s1_k5; fi
-  kos "$cfg" yayin "$PUB" "$PLIG"
+  run_case "$cfg" published "$PUB" "$PLIG"
 done
 echo "--- CSV: $CSV"

@@ -13,10 +13,13 @@ E=${CHEM_BIN:-$HOME/vs6env/bin}
 V=${VINA:-$HERE/../build/linux/release/vina}
 G=${GPU_VINA:-$HERE/../../Vina-CUDA/Vina-CUDA_v1.1/Vina-GPU-2-1-CUDA}
 # GPU lock: a measurement that ran while the card was busy with another job reported
-# buyuk" gibi gorunen bir KAYNAK ACLIGI uretti ve atilmak zorunda kaldi. Harness
-# kosulari ve el ile yapilan testler AYNI flock'u alir.
-GL=${GPULOCK:-$HOME/Desktop/tether/forum/bin/gpulock}
-[ -x "$GL" ] || GL=""
+# produced a RESOURCE STARVATION that looked like "the box is too big" and had to be
+# discarded. Harness runs and hand-run tests take the SAME flock.
+# Optional GPU serialisation lock. It is not part of this repository: set GPULOCK to a
+# wrapper of your own if you need to serialise concurrent GPU runs, or leave it unset
+# and the engine is called directly.
+GL=${GPULOCK:-}
+[ -n "$GL" ] && [ -x "$GL" ] || GL=""
 SEEDS="1 2 3 4 5"
 T=$1; D=$B/$T
 CORE=$D/cores/cluster_0_rigidcore.mol2
@@ -28,13 +31,13 @@ M1=$(head -1 "$D/c0_members.txt"); DOCKSET=$(tail -n +2 "$D/c0_members.txt")
 # ---- mandatory C-4 box containment gate: abort before docking if clearance fails ----
 CHECK_LIGS=()
 for m in $DOCKSET; do CHECK_LIGS+=("$D/ligs/$m.pdbqt"); done
-# `|| exit 1` olurdu ve reddedilen (kume, seed) hucresini CIKTIDA GORUNMEZ kilardi --
-# arm D cdk8'in 28 satirini tam boyle kaybetmistik (olcut 7). Red bir KAYIT olarak
-# yazilir ve kume atlanir; analiz araclari bu kumeyi paydadan dusurur.
+# would have been `|| exit 1`, making the refused (cluster, seed) cell INVISIBLE in the
+# output. That is exactly how 28 rows of arm D cdk8 were lost (criterion 7). A refusal
+# is written and the cluster is skipped; the analysis tools drop it from the denominator.
 mkdir -p "$W/cores/$T"
 if ! bash "$HERE/check_box.sh" "$SZ" "${CHECK_LIGS[@]}" > "$W/cores/$T/boxgate.log" 2>&1; then
   echo "BOX_GATE_REFUSED $T size=$SZ" > "$W/cores/$T/BOX_GATE_REFUSED"
-  echo "$T BOX GATE REFUSED -- kayit dusuldu ($W/cores/$T/BOX_GATE_REFUSED), kume atlandi"
+  echo "$T BOX GATE REFUSED -- row recorded ($W/cores/$T/BOX_GATE_REFUSED), cluster skipped"
   grep -E 'FAIL|BOX CHECK' "$W/cores/$T/boxgate.log" | tail -2
   exit 0
 fi
