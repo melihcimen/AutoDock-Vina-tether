@@ -1,5 +1,7 @@
 # AutoDock Vina with scaffold restraints
 
+[![build](https://github.com/melihcimen/AutoDock-Vina-tether/actions/workflows/tether-ci.yml/badge.svg?branch=vs-screen)](https://github.com/melihcimen/AutoDock-Vina-tether/actions/workflows/tether-ci.yml)
+
 A fork of AutoDock Vina that can keep a shared chemical core (scaffold) near known 3D reference coordinates while letting the rest of the molecule dock normally.
 
 In drug discovery, chemists often know how one compound binds to a target protein (from X-ray crystallography or Cryo-EM) and then test many **analogs** that keep the same core ring system while changing the side groups (R-groups). Standard ("blind") docking ignores that known pose and searches the entire binding box from scratch for every analog. This fork adds a smooth flat-bottom restraint so the shared scaffold stays near the template position, while new side groups remain free to search.
