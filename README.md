@@ -26,7 +26,7 @@ under, and a table of every number that was withdrawn and why.
 | Congeneric-series clusterer in C++ | `src/lib/cluster.cpp`, flags `--cluster_ligands`, `--sim`, `--out_clusters`, `--core_dir` |
 | Anchor-to-atom resolution with a refusal guard | `src/lib/vina.cpp`, flags `--tether_resolve_tol` (default 0.3 A), `--tether_ambiguity_tol` (default 0.5 A) |
 | Strict matching that leaves doubtful atoms unmatched | flag `--scaffold_strict` |
-| Atom-indexed anchors, written at prep time | `prepare_tether` writes `<id>_match.txt`; the engine reads indices through `--tether_file` |
+| Atom-indexed anchors, written at prep time | `prepare_tether` writes `<id>_match.txt`; `benchmark/make_tether_file.py` turns it into a `--tether_file` the engine accepts. Read the warning below before writing one by hand |
 | Graph matching, SMARTS front end, mol2 I/O, Kabsch | `src/lib/subgraph_match.cpp`, `smarts.cpp`, `mol2.cpp`, `kabsch.cpp` |
 | Nine unit tests and a three-layer test runner | `src/lib/*_test.cpp`, `test/run_tests.sh`; see [`TESTING.md`](TESTING.md) |
 | Benchmark kit, result CSVs, findings ledger | `benchmark/`; see [`benchmark/BENCHMARK.md`](benchmark/BENCHMARK.md) |
@@ -111,6 +111,32 @@ The series data is not in this repository. It comes from
 by [`benchmark/stage_plb.sh`](benchmark/stage_plb.sh), which expects the PLB tree in
 `$HOME/tether_benchmarks/plb/data` or wherever `--plb` points.
 
+## A trap in `--tether_file`
+
+`--tether_file` takes `atom x y z tol`, and `atom` is an index into the engine's
+MOVABLE ATOM array. That array is not the order of ATOM records in the PDBQT file.
+`parse_pdbqt.cpp::postprocess_branch()` inserts atoms in torsion-tree traversal order
+and handles each branch's immobile atom separately, so the model's numbering is a
+permutation of the file's. On the 26-atom ligand in the worked example above, the first
+scaffold atom is index 20, not index 0.
+
+A tether file written from PDBQT line numbers therefore restrains the wrong atoms, and
+nothing reports it: any index inside the range is accepted, the run completes, and the
+answer is silently wrong. Do not write one by hand.
+
+[`benchmark/make_tether_file.py`](benchmark/make_tether_file.py) writes a correct one.
+It does not guess the permutation. It asks the engine for its own numbering with a probe
+run that lists every index against a dummy reference, reads back the
+`Tether added: atom <i> at current coords (...)` lines, and matches each anchor to its
+atom by coordinate. It refuses and writes nothing if an anchor does not land on exactly
+one atom.
+
+There is a check for this. When the input conformer is the one the anchors were derived
+from, both anchor paths have to produce the same result, and they do: on the worked
+example above, `--tether_file` and `--tether_reference` give byte-identical output
+files, same 11 anchors, same four poses, same −8.860 kcal/mol, same 0.591254 A.
+`test/engine_checks.sh` asserts that agreement.
+
 ## Results
 
 Every number here carries its conditions. The full set, including numbers that were
@@ -164,8 +190,17 @@ the five criteria every claim here was checked against, and the reason each one 
    measured.
 7. **The external three-engine validation gap has no trustworthy number.** The box
    definition was corrected; the gap itself is still unresolved.
-8. **The receptor is rigid in every run.** Induced fit is outside what was measured.
-9. **Upstream equivalence is not shown.** The byte-identity regression check compares
+8. **`--tether_rank` is implemented twice, and the two implementations are not checked
+   against each other.** On the CPU the pose-selection logic lives in `src/lib/vina.cpp`
+   (`m_pose_tether_rank`, `TetherRank`). On both GPU engines it lives in `main.cpp`
+   instead, and `TetherRank` does not appear in their procedure files at all. They are
+   separate code paths for the same flag, so the engines can disagree about which poses
+   survive, and nothing in the test suite compares them. An external review reported
+   pose-count differences between the engines in `penalized` and `deviation` mode; the
+   structural cause is confirmed here, the specific counts are not yet reproduced. Use
+   `--tether_rank clean`, the default, if you need the engines to agree.
+9. **The receptor is rigid in every run.** Induced fit is outside what was measured.
+10. **Upstream equivalence is not shown.** The byte-identity regression check compares
    against an older revision of this project, not against a pristine AutoDock Vina
    1.2.5, because no pristine copy was available on the machine used.
 

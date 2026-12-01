@@ -86,7 +86,7 @@ static mol2_molecule drop_hydrogens(const mol2_molecule& m) {
 // Aligns one analog onto ref_scaffold over `query` (lowest-RMSD symmetric match,
 // falling back to connected partial-scaffold match when min_scaffold_frac < 1.0)
 // and writes the aligned mol2 + reference-coord file. Returns true on success.
-// Cozumleme ongorusu satiri: hangi uyenin referansi dock zamaninda cozulmez.
+// Also emits the resolution forecast: which member's reference will not resolve at dock time.
 // PDBQT UNITED-ATOM CANDIDATE SET.
 // The engine (vina.cpp:867-908) resolves a reference coordinate against ALL
 // movable atoms in the range `0 .. num_movable_atoms`. PDBQT is a united-atom
@@ -237,10 +237,10 @@ static fl pt_chamfer(const std::vector<vec>& A, const std::vector<vec>& B) {
 }
 
 struct pt_match_choice {
-	sz idx;                   // secilen eslesme
+	sz idx;                   // the chosen match
 	rigid_transform tf;
-	std::vector<vec> rs;      // secilen eslesmenin referans koordinatlari
-	fl rmsd;                  // secilen eslesmenin cekirdek RMSD'si
+	std::vector<vec> rs;      // reference coordinates of the chosen match
+	fl rmsd;                  // scaffold RMSD of the chosen match
 	sz rmsd_idx;              // what scaffold RMSD ALONE would have chosen (the old rule)
 	fl rmsd_best;             // smallest scaffold RMSD
 	sz band;                  // number of candidates inside the PT_SYM_EPS band
@@ -284,7 +284,7 @@ static pt_match_choice pt_pick_scaffold_match(const mol2_molecule& analog,
 	for (sz m = 0; m < mB.size(); ++m)
 		if (rr[m] <= best + PT_SYM_EPS) band.push_back(m);
 	ch.band = band.size();
-	if (band.size() < 2 || ref_heavy.empty()) return ch;   // ayirt edilebiliyor
+	if (band.size() < 2 || ref_heavy.empty()) return ch;   // RMSD already discriminates
 
 	ch.gate_used = true;
 	fl c1 = max_fl, c2 = max_fl;
@@ -431,7 +431,7 @@ int run_prepare_tether(const prepare_tether_options& opt) {
 		}
 
 		// Selection happens in the SHARED function (batch mode calls the same one):
-		// cekirdek RMSD'si adaylari ayirt edemiyorsa baglam kapisi karar verir.
+		// When scaffold RMSD cannot separate the candidates, the context gate decides.
 		const pt_match_choice ch = pt_pick_scaffold_match(analog, ref_scaffold,
 		                                                  pt_heavy_coords(ref), matchesB);
 		const fl best_rmsd = ch.rmsd;
@@ -800,8 +800,8 @@ int run_prepare_tether_batch(const prepare_tether_options& opt) {
 				if (matched_atoms < query.atoms.size())
 					std::cout << " (partial " << matched_atoms << "/" << query.atoms.size() << ")";
 				std::cout << "  -> " << id << ".mol2, " << id << "_ref.txt\n";
-				// SIMETRI KAPISI RAPORU. Sessiz kalmak bu kusurun ta kendisiydi: eski arac
-				// keyfi secimini `[ok] scaffold RMSD 0.0056 A` diye bildiriyordu.
+				// SYMMETRY GATE REPORT. Staying silent was the defect itself: the old tool
+				// reported its arbitrary choice as `[ok] scaffold RMSD 0.0056 A`.
 				if (choice.gate_used && choice.changed)
 					std::cout << std::fixed << std::setprecision(4)
 					          << "  [sym]  " << id << "  symmetric scaffold: " << choice.band
@@ -818,10 +818,10 @@ int run_prepare_tether_batch(const prepare_tether_options& opt) {
 		}
 		std::cout << "batch done: " << ok << " aligned, " << fail << " skipped, of "
 		          << analogs.size() << " members.\n";
-		// AYKIRI HIZALAMA UYARISI. Mutlak bir esik ise yaramaz: iyi bir parti 0.03 A
-		// civarinda, zayif bir parti 0.3 A civarinda olabilir. Olcut parti ICINDEKI
-		// orandir -- medyanin 5 katindan fazla VE 0.20 A'dan buyuk. Ikinci kosul,
-		// medyani cok kucuk olan bir partide zararsiz bir uyenin bayraklanmasini onler.
+		// OUTLIER ALIGNMENT WARNING. An absolute threshold is no use here: a good batch
+		// sits around 0.03 A and a weak one around 0.3 A. The criterion is the ratio
+		// WITHIN the batch, more than 5 times the median AND above 0.20 A. The second
+		// condition stops a harmless member being flagged in a batch with a tiny median.
 		if (ok >= 3) {
 			std::vector<fl> srt = batch_rmsd;
 			std::sort(srt.begin(), srt.end());
@@ -860,7 +860,7 @@ int run_prepare_tether_batch(const prepare_tether_options& opt) {
 		// The thresholds are the USER's values, or the engine defaults (0.3 / 0.5).
 		{
 			// Thresholds are the USER's values, falling back to the engine defaults.
-			// Sabit 0.3/0.5 tutmak, bayragi sessizce yok saymak demekti (§A4).
+			// Hard-coding 0.3/0.5 here would silently ignore the flags the user passed.
 			const fl DEF_RESOLVE = opt.resolve_tol, DEF_AMBIG = opt.ambiguity_tol;
 			bool hdr = false;
 			for (sz k = 0; k < resolve_rows.size(); ++k) {
@@ -891,8 +891,8 @@ int run_prepare_tether_batch(const prepare_tether_options& opt) {
 						std::cout << " (" << r.margin_a << " vs " << r.margin_b << ")";
 				}
 				std::cout << "\n";
-				// Polar hidrojene cozumleme SESSIZ bir hatadir: motor reddetmez,
-				// kisiti H'ye baglar. Kullanicinin bunu gormesi gerekir.
+				// Resolving onto a polar hydrogen is a SILENT error: the engine does not
+				// refuse, it ties the restraint to the H. The user has to be told.
 				if (r.nearest_is_h)
 					std::cout << "      -> RESOLVES ONTO A POLAR HYDROGEN: the engine tethers the nearest\n"
 					             "         MOVABLE atom, and PDBQT keeps polar H (type HD) movable. The\n"

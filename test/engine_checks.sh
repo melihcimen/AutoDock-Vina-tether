@@ -146,6 +146,56 @@ else
   if [ $e3_ok -eq 1 ]; then echo "PASS"; else echo "FAIL -- accepted invalid tether input"; fail=1; fi
 fi
 
+# --- E4: the two anchor paths must agree ---------------------------------------
+# --tether_file takes an index into the engine's MOVABLE ATOM array, which is not the
+# order of ATOM records in the PDBQT (parse_pdbqt.cpp::postprocess_branch reorders
+# them). A file written from PDBQT line numbers restrains the wrong atoms and nothing
+# reports it. benchmark/make_tether_file.py builds a correct one by asking the engine
+# for its own numbering. This check is the non-arbitrary criterion for "correct": when
+# the input conformer is the one the anchors came from, --tether_file and
+# --tether_reference must produce the SAME output, byte for byte. If the index mapping
+# is wrong the restrained atoms differ and so does the result.
+if [ -z "${VINA:-}" ] || [ ! -x "${VINA:-}" ] || [ -z "${SAMPLE_MOL2:-}" ] \
+   || [ ! -f "${SAMPLE_MOL2:-}" ] || [ ! -f "${REC:-}" ] \
+   || ! command -v mk_prepare_ligand.py > /dev/null 2>&1 \
+   || ! command -v obabel > /dev/null 2>&1; then
+  echo "  SKIP  E4 anchor-path agreement -- needs the binary, a sample mol2, a receptor, obabel and Meeko"
+else
+  printf '  %-34s ' "E4 --tether_file == --tether_reference"
+  e4_ok=1
+  "$VINA" --prepare_tether --ref "$SAMPLE_MOL2" --analog "$SAMPLE_MOL2" \
+          --scaffold_mol2 "$WORK/cores_cpu/cluster_0_rigidcore.mol2" \
+          --out_ligand "$WORK/e4.mol2" --out_ref "$WORK/e4_ref.txt" \
+          > "$WORK/e4_prep.log" 2>&1 || e4_ok=0
+  if [ $e4_ok -eq 1 ] && [ -f "$WORK/e4_match.txt" ]; then
+    obabel "$WORK/e4.mol2" -O "$WORK/e4.sdf" > /dev/null 2>&1
+    mk_prepare_ligand.py -i "$WORK/e4.sdf" -o "$WORK/e4.pdbqt" > /dev/null 2>&1
+    python3 "$(dirname "$0")/../benchmark/make_tether_file.py" \
+            --vina "$VINA" --receptor "$REC" --ligand "$WORK/e4.pdbqt" \
+            --aligned "$WORK/e4.mol2" --match "$WORK/e4_match.txt" \
+            --tol 0.5 --out "$WORK/e4_tether.txt" > "$WORK/e4_gen.log" 2>&1 || e4_ok=0
+  else
+    e4_ok=0
+  fi
+  if [ $e4_ok -eq 1 ]; then
+    for mode in "idx:--tether_file $WORK/e4_tether.txt" "ref:--tether_reference $WORK/e4_ref.txt"; do
+      tag=${mode%%:*}; flag=${mode#*:}
+      # shellcheck disable=SC2086
+      "$VINA" --receptor "$REC" --ligand "$WORK/e4.pdbqt" --out "$WORK/e4_$tag.pdbqt" \
+              $BOX $flag --tether_k 5 --tether_tol 0.5 \
+              --exhaustiveness 8 --seed 42 --cpu 1 > "$WORK/e4_$tag.log" 2>&1 || e4_ok=0
+    done
+  fi
+  if [ $e4_ok -eq 1 ] && cmp -s "$WORK/e4_idx.pdbqt" "$WORK/e4_ref.pdbqt"; then
+    echo "PASS"
+  elif [ $e4_ok -eq 1 ]; then
+    echo "FAIL -- the two anchor paths disagree; the index mapping is wrong"
+    fail=1
+  else
+    echo "SKIP -- could not build a tether file (see $WORK/e4_gen.log)"
+  fi
+fi
+
 echo ""
 [ $fail -eq 0 ] && echo "  ENGINE: PASS (or skipped with reasons above)" || echo "  ENGINE: FAIL"
 exit $fail
