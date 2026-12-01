@@ -1,0 +1,40 @@
+# Builds the CPU engine and runs the test suite, exactly as README's "Build and tests"
+# section tells a reader to. The two inherited upstream workflows in this directory only
+# fire on master and develop, so nothing here was being checked before.
+name: build and test
+
+on:
+  push:
+    branches: [vs-screen]
+  pull_request:
+    branches: [vs-screen]
+  workflow_dispatch:
+
+jobs:
+  cpu-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Boost
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libboost-all-dev
+
+      - name: Record the toolchain
+        run: |
+          g++ --version | head -1
+          make --version | head -1
+          dpkg-query -W libboost-dev || true
+
+      - name: Build
+        run: |
+          cd build/linux/release
+          make -j"$(nproc)"
+          ./vina --version
+
+      # Layer 1 compiles and runs the unit tests, layer 2 is cross-engine flag parity
+      # against the front-end sources. Layer 3 needs the GPU binaries and is skipped
+      # here; it runs on a machine that has all three engines.
+      - name: Test suite
+        run: bash test/run_tests.sh
